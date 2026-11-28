@@ -33,6 +33,11 @@ chargement est écarté (raison visible sur la page Modules) et le cœur tourne 
   bibliothèque d'emails, webhooks Stripe, balises des pages démo, slugs, stockage, sidecar desktop…).
 - `api/core/product_modules/campaign_offer.py` : `CampaignOffer`, ce qu'un module vend par les campagnes
   (variables email/SMS, gardes, valeurs, modèles SMS).
+- `api/core/product_modules/notification_detail.py` : ce qu'un module dit d'une de ses notifications pour sa page
+  (`notification_detail` : les cas, leurs faits, leurs preuves, le site à photographier ; `notification_email_request` :
+  le brief du mail d'un cas ; `send_notification_email` : l'envoi par le module). Le cœur photographie les sites
+  (PageSpeed Insights, `services/site_screenshot_service.py`) et écrit le mail avec Claude
+  (`services/prospect_email_writer.py`, `NOTIFICATION_EMAIL_MODEL`) ; le module envoie, avec ses propres règles.
 - `api/core/product_modules/registry.py` : découverte par entry point `devleadhunter.product_modules`.
 - `api/services/product_module_service.py` : interrupteurs ; `api/services/campaign_offers.py` : les offres vues par
   le moteur de campagnes ; `api/services/product_module_loop_supervisor.py` : tâches de fond.
@@ -60,6 +65,13 @@ import Base`…) : il tourne toujours avec la racine `api/` du cœur dans le `sy
   puis les interrupteurs d'un module non installé.
 - `PATCH /api/v1/admin/product-modules/{key}` (super admin), corps `{ "is_enabled": true }` → la ligne mise à jour ;
   400 pour `websites`, 404 pour un module non installé.
+- `GET /api/v1/notifications/{id}/detail` → `{ notification, module_label, open_url, open_label, cases: [{ key,
+  title, subtitle, tag, summary, facts, links, evidence, website_url, open_url, screenshots: { status, items,
+  failure }, email: { status, recipient_email, refusal, sent_label } }] }` ; `status` des captures : `none`,
+  `pending`, `ready`, `failed` ; `status` du mail : `available`, `unavailable`, `sent`, `declined`.
+- `POST /api/v1/notifications/{id}/cases/{case_key}/email-draft` → `{ recipient_email, recipient_name, subject, body,
+  is_written_by_model }` ; `POST …/email`, corps `{ subject, body }` → `{ sent_label }` ;
+  `PUT …/decline` → 204. Un refus du module répond 409 avec sa raison en français.
 
 ### Contrats qui changent pour le dashboard
 

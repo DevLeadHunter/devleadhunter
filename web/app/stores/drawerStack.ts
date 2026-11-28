@@ -62,6 +62,7 @@ export const useDrawerStackStore = defineStore('drawerStack', () => {
   const usersRefreshCounter: Ref<number> = ref(0)
   const campaignsRefreshCounter: Ref<number> = ref(0)
   const campaignResultsRefreshCounter: Ref<number> = ref(0)
+  const notificationDetailRefreshCounter: Ref<number> = ref(0)
 
   // Getters
   const topEntry: ComputedRef<DrawerStackEntry | null> = computed(
@@ -278,6 +279,11 @@ export const useDrawerStackStore = defineStore('drawerStack', () => {
     campaignResultsRefreshCounter.value++
   }
 
+  /** Signal that a notification's page changed (its email left from a drawer). */
+  function bumpNotificationDetailRefresh(): void {
+    notificationDetailRefreshCounter.value++
+  }
+
   // Persister chaque mutation de la pile (F5 ne ferme plus les drawers).
   watch(
     stack,
@@ -309,6 +315,7 @@ export const useDrawerStackStore = defineStore('drawerStack', () => {
     usersRefreshCounter,
     campaignsRefreshCounter,
     campaignResultsRefreshCounter,
+    notificationDetailRefreshCounter,
     topEntry,
     hasPrevious,
     push,
@@ -331,5 +338,6 @@ export const useDrawerStackStore = defineStore('drawerStack', () => {
     bumpUsersRefresh,
     bumpCampaignsRefresh,
     bumpCampaignResultsRefresh,
+    bumpNotificationDetailRefresh,
   }
 })

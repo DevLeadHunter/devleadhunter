@@ -47,6 +47,94 @@ export type NotificationHistory = {
   unread_count: number
 }
 
+export type NotificationCaseTagTone = 'red' | 'amber' | 'blue' | 'green' | 'violet' | 'neutral' | 'ink'
+
+export type NotificationCaseTag = {
+  label: string
+  tone: string
+}
+
+export type NotificationCaseFact = {
+  label: string
+  value: string
+}
+
+export type NotificationCaseLink = {
+  label: string
+  url: string
+}
+
+export type NotificationCaseEvidence = {
+  title: string
+  items: string[]
+}
+
+export type NotificationScreenshotView = 'desktop' | 'mobile'
+
+export type NotificationScreenshot = {
+  view: NotificationScreenshotView
+  label: string
+  url: string
+  full_url: string | null
+}
+
+export type NotificationScreenshotsStatus = 'none' | 'pending' | 'ready' | 'failed'
+
+export type NotificationCaseScreenshots = {
+  status: NotificationScreenshotsStatus
+  items: NotificationScreenshot[]
+  failure: string | null
+}
+
+export type NotificationCaseEmailStatus = 'available' | 'unavailable' | 'sent' | 'declined'
+
+export type NotificationCaseEmail = {
+  status: NotificationCaseEmailStatus
+  recipient_email: string | null
+  refusal: string | null
+  sent_label: string | null
+}
+
+export type NotificationCase = {
+  key: string
+  title: string
+  subtitle: string | null
+  tag: NotificationCaseTag | null
+  summary: string
+  facts: NotificationCaseFact[]
+  links: NotificationCaseLink[]
+  evidence: NotificationCaseEvidence[]
+  website_url: string | null
+  open_url: string | null
+  screenshots: NotificationCaseScreenshots
+  email: NotificationCaseEmail | null
+}
+
+export type NotificationDetail = {
+  notification: NotificationItem
+  module_label: string | null
+  open_url: string | null
+  open_label: string | null
+  cases: NotificationCase[]
+}
+
+export type NotificationEmailDraft = {
+  recipient_email: string
+  recipient_name: string
+  subject: string
+  body: string
+  is_written_by_model: boolean
+}
+
+export type NotificationEmailToSend = {
+  subject: string
+  body: string
+}
+
+export type NotificationEmailSent = {
+  sent_label: string
+}
+
 /** HTTP client for the /notifications API resource. */
 export class NotificationsService {
   /**
@@ -106,6 +194,60 @@ export class NotificationsService {
    */
   static async getOne(id: number): Promise<NotificationItem> {
     return ApiClient.get<NotificationItem>(`/api/v1/notifications/${id}`)
+  }
+
+  /**
+   * Fetch everything a notification's page shows: its module's cases, their screenshots and their email.
+   *
+   * @param id - The notification id.
+   * @returns The notification and its cases.
+   */
+  static async getDetail(id: number): Promise<NotificationDetail> {
+    return ApiClient.get<NotificationDetail>(`/api/v1/notifications/${id}/detail`)
+  }
+
+  /**
+   * Have the email of a case written (by the AI), to read it again before it leaves.
+   *
+   * @param id - The notification id.
+   * @param caseKey - The case.
+   * @returns The recipient, the subject and the text.
+   */
+  static async draftCaseEmail(id: number, caseKey: string): Promise<NotificationEmailDraft> {
+    return ApiClient.post<NotificationEmailDraft>(
+      `/api/v1/notifications/${id}/cases/${encodeURIComponent(caseKey)}/email-draft`,
+      {},
+    )
+  }
+
+  /**
+   * Send the email of a case as it was kept.
+   *
+   * @param id - The notification id.
+   * @param caseKey - The case.
+   * @param email - The subject and the text.
+   * @returns What left.
+   */
+  static async sendCaseEmail(
+    id: number,
+    caseKey: string,
+    email: NotificationEmailToSend,
+  ): Promise<NotificationEmailSent> {
+    return ApiClient.post<NotificationEmailSent>(
+      `/api/v1/notifications/${id}/cases/${encodeURIComponent(caseKey)}/email`,
+      email,
+    )
+  }
+
+  /**
+   * Answer « no email » on a case.
+   *
+   * @param id - The notification id.
+   * @param caseKey - The case.
+   * @returns Nothing.
+   */
+  static async declineCaseEmail(id: number, caseKey: string): Promise<void> {
+    await ApiClient.put(`/api/v1/notifications/${id}/cases/${encodeURIComponent(caseKey)}/decline`, {})
   }
 
   /**

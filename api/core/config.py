@@ -279,6 +279,16 @@ class Settings(BaseSettings):
         alias="ASSISTANT_EFFORT",
         description="How long Claude thinks before a tool call or an answer (low, medium, high): low keeps a chat fast",
     )
+    notification_email_model: str = Field(
+        default="claude-opus-5-5",
+        alias="NOTIFICATION_EMAIL_MODEL",
+        description="Claude model id writing the email offered on a module's notification",
+    )
+    notification_email_effort: Literal["low", "medium", "high"] = Field(
+        default="medium",
+        alias="NOTIFICATION_EMAIL_EFFORT",
+        description="How long Claude thinks before writing that email (low, medium, high)",
+    )
     # Vision model (photo labelling). Only a preference: the service checks it against the account's
     # live model list and falls back to the next known vision model, so a decommission never leaves
     # the feature silently dead again.

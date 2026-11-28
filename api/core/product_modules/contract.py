@@ -15,11 +15,18 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, ClassVar
 
+from core.product_modules.notification_detail import NotificationActionError
+
 if TYPE_CHECKING:
     from fastapi import APIRouter, FastAPI
     from sqlalchemy.orm import Session
 
     from core.product_modules.campaign_offer import CampaignOffer
+    from core.product_modules.notification_detail import (
+        NotificationDetail,
+        NotificationEmailRequest,
+        StoredNotification,
+    )
     from core.product_modules.sidecar import SidecarVideoBuildApi
     from schemas.notification import DemoEventIn
 
@@ -234,6 +241,61 @@ class ProductModule:
             The slugs, for the storage health check.
         """
         return set()
+
+    def notification_detail(self, db: Session, notification: StoredNotification) -> NotificationDetail | None:
+        """
+        Describe one of the module's notifications for the page that opens when the owner taps it.
+
+        Called whether the module is switched on or off: a notification already raised stays readable.
+
+        Args:
+            db: Active database session.
+            notification: The notification, raised under the module's key.
+
+        Returns:
+            Its cases, None when the module has nothing to add to the notification's own text.
+        """
+        return None
+
+    def notification_email_request(
+        self, db: Session, notification: StoredNotification, case_key: str
+    ) -> NotificationEmailRequest:
+        """
+        The email one case of a notification asks for: who receives it and what it must say.
+
+        Args:
+            db: Active database session.
+            notification: The notification.
+            case_key: The case, as :meth:`notification_detail` keyed it.
+
+        Returns:
+            The recipient and the brief the core's writer turns into an email.
+
+        Raises:
+            NotificationActionError: No email can leave for this case; the reason is in French.
+        """
+        raise NotificationActionError("Ce module n’écrit pas depuis ses notifications.")
+
+    async def send_notification_email(
+        self, db: Session, notification: StoredNotification, case_key: str, *, subject: str, body: str
+    ) -> str:
+        """
+        Send the email of one case, as the owner read it again, through the module's own sending.
+
+        Args:
+            db: Active database session.
+            notification: The notification.
+            case_key: The case.
+            subject: The subject the owner kept.
+            body: The text the owner kept, paragraphs separated by a blank line, without the signature.
+
+        Returns:
+            What left, in French (« Mail envoyé à contact@… »).
+
+        Raises:
+            NotificationActionError: The email cannot leave; the reason is in French.
+        """
+        raise NotificationActionError("Ce module n’écrit pas depuis ses notifications.")
 
     def register_sidecar_routes(self, app: FastAPI, video_builds: SidecarVideoBuildApi) -> None:
         """

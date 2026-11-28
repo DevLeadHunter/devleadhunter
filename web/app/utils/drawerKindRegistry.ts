@@ -32,6 +32,7 @@ const CORE_DRAWER_KINDS: Record<CoreDrawerStackEntryKind, true> = {
   order: true,
   'finalize-sale': true,
   'user-form': true,
+  'notification-email': true,
 }
 
 const registeredDrawerKinds: Map<string, RegisteredDrawerKind> = new Map()

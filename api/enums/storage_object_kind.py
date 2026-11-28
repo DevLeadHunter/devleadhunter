@@ -13,4 +13,5 @@ class StorageObjectKind(str, Enum):
     SUPPORT = "support"
     PROSPECT_PHOTO = "prospect_photo"
     MANUAL = "manual"
+    NOTIFICATION_SCREENSHOT = "notification_screenshot"
     OTHER = "other"

@@ -53,6 +53,7 @@ class R2StorageService:
     IMAGES_SUPPORT_PREFIX = "images/support"
     IMAGES_PROSPECTS_PREFIX = "images/prospects"
     MANUAL_UPLOADS_PREFIX = "uploads/manual"
+    IMAGES_NOTIFICATIONS_PREFIX = "images/notifications"
 
     def __init__(self) -> None:
         self._client: Any = None
@@ -267,6 +268,26 @@ class R2StorageService:
             The object key.
         """
         return f"{cls.prospect_photos_prefix(prospect_id)}{digest}{extension}"
+
+    @classmethod
+    def notification_screenshot_key(cls, notification_id: int, case_key: str, view: str) -> str:
+        """
+        Build the key of a screenshot taken for a notification's detail page.
+
+        Args:
+            notification_id: The notification, whose id folders its screenshots (purged with it).
+            case_key: The case of the notification the screenshot shows.
+            view: What it shows (« desktop », « mobile », « desktop-full »).
+
+        Returns:
+            A unique object key: a screenshot taken again never reuses the address a browser may have cached.
+        """
+        safe_case_key: str = "".join(
+            character if character.isalnum() or character == "-" else "-" for character in case_key
+        )
+        return (
+            f"{cls.IMAGES_NOTIFICATIONS_PREFIX}/{notification_id}/{safe_case_key}-{view}-{uuid.uuid4().hex[:10]}.webp"
+        )
 
     @staticmethod
     def public_url(key: str) -> str:

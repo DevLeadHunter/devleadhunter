@@ -10,10 +10,15 @@ from sqlalchemy.orm import Session
 
 from core.config import settings
 from core.database import get_db
+from core.product_modules.notification_detail import NotificationActionError
 from models.notification import Notification
 from models.push_subscription import PushSubscription
 from models.user import User
 from schemas.notification import (
+    NotificationDetailResponse,
+    NotificationEmailDraftResponse,
+    NotificationEmailSendRequest,
+    NotificationEmailSentResponse,
     NotificationListResponse,
     NotificationOut,
     PushSubscriptionCreate,
@@ -23,8 +28,32 @@ from schemas.notification import (
 )
 from services import push_service
 from services.auth_service import get_current_user
+from services.notification_detail_service import notification_detail_service
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
+
+
+def _owned_notification(db: Session, user: User, notification_id: int) -> Notification:
+    """
+    One notification of the current user.
+
+    Args:
+        db: Database session.
+        user: The authenticated user.
+        notification_id: The notification.
+
+    Returns:
+        The notification row.
+
+    Raises:
+        HTTPException: 404 when the notification is unknown or owned by another user.
+    """
+    row: Notification | None = (
+        db.query(Notification).filter(Notification.id == notification_id, Notification.user_id == user.id).first()
+    )
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Notification introuvable")
+    return row
 
 
 @router.get("/vapid-key", response_model=VapidKeyResponse)
@@ -158,19 +187,7 @@ async def history(
     unread_count = (
         db.query(Notification).filter(Notification.user_id == current_user.id, Notification.read_at.is_(None)).count()
     )
-    items = [
-        NotificationOut(
-            id=row.id,
-            category=row.category,
-            level=row.level,
-            title=row.title,
-            body=row.body,
-            url=row.url,
-            read=row.read_at is not None,
-            created_at=row.created_at,
-        )
-        for row in rows
-    ]
+    items: list[NotificationOut] = [notification_detail_service.notification_out(row) for row in rows]
     return NotificationListResponse(items=items, unread_count=unread_count)
 
 
@@ -194,23 +211,116 @@ async def get_notification(
     Raises:
         HTTPException: 404 when the notification is unknown or owned by another user.
     """
-    row = (
-        db.query(Notification)
-        .filter(Notification.id == notification_id, Notification.user_id == current_user.id)
-        .first()
-    )
-    if row is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Notification introuvable")
-    return NotificationOut(
-        id=row.id,
-        category=row.category,
-        level=row.level,
-        title=row.title,
-        body=row.body,
-        url=row.url,
-        read=row.read_at is not None,
-        created_at=row.created_at,
-    )
+    return notification_detail_service.notification_out(_owned_notification(db, current_user, notification_id))
+
+
+@router.get("/{notification_id}/detail", response_model=NotificationDetailResponse)
+async def get_notification_detail(
+    notification_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Any:
+    """
+    Return everything a notification's page shows: its module's cases, their photographs and their email.
+
+    Args:
+        notification_id: The notification.
+        current_user: The authenticated user.
+        db: Database session.
+
+    Returns:
+        The notification, its cases, and where « Ouvrir » leads.
+    """
+    return await notification_detail_service.detail(db, _owned_notification(db, current_user, notification_id))
+
+
+@router.post("/{notification_id}/cases/{case_key}/email-draft", response_model=NotificationEmailDraftResponse)
+async def draft_case_email(
+    notification_id: int,
+    case_key: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Any:
+    """
+    Write the email a case of the notification asks for, to be read again before it leaves.
+
+    Args:
+        notification_id: The notification.
+        case_key: The case.
+        current_user: The authenticated user.
+        db: Database session.
+
+    Returns:
+        The recipient, the subject and the text.
+
+    Raises:
+        HTTPException: 409 when no email can leave for the case, with the reason in French.
+    """
+    row: Notification = _owned_notification(db, current_user, notification_id)
+    try:
+        return await notification_detail_service.draft_email(db, row, case_key)
+    except NotificationActionError as error:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error)) from error
+
+
+@router.post("/{notification_id}/cases/{case_key}/email", response_model=NotificationEmailSentResponse)
+async def send_case_email(
+    notification_id: int,
+    case_key: str,
+    payload: NotificationEmailSendRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Any:
+    """
+    Send the email of a case as the owner kept it, through the notification's module.
+
+    Args:
+        notification_id: The notification.
+        case_key: The case.
+        payload: The subject and the text kept.
+        current_user: The authenticated user.
+        db: Database session.
+
+    Returns:
+        What left.
+
+    Raises:
+        HTTPException: 409 when the email cannot leave, with the reason in French.
+    """
+    row: Notification = _owned_notification(db, current_user, notification_id)
+    try:
+        sent_label: str = await notification_detail_service.send_email(
+            db, row, case_key, subject=payload.subject, body=payload.body
+        )
+    except NotificationActionError as error:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error)) from error
+    return NotificationEmailSentResponse(sent_label=sent_label)
+
+
+@router.put("/{notification_id}/cases/{case_key}/decline", status_code=status.HTTP_204_NO_CONTENT)
+async def decline_case_email(
+    notification_id: int,
+    case_key: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> None:
+    """
+    Keep the owner's « no email » on a case of the notification.
+
+    Args:
+        notification_id: The notification.
+        case_key: The case.
+        current_user: The authenticated user.
+        db: Database session.
+
+    Raises:
+        HTTPException: 409 when the case is unknown or its email already left.
+    """
+    row: Notification = _owned_notification(db, current_user, notification_id)
+    try:
+        notification_detail_service.decline(db, row, case_key)
+    except NotificationActionError as error:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error)) from error
 
 
 @router.post("/read-all", status_code=status.HTTP_204_NO_CONTENT)

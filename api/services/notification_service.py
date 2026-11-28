@@ -15,6 +15,7 @@ import asyncio
 import logging
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -386,6 +387,7 @@ class NotificationService:
         body: str,
         url: str,
         tag: str | None = None,
+        payload: Mapping[str, Any] | None = None,
     ) -> None:
         """
         Persist and push a notification a product module composed (its wording, its tag, its deep link).
@@ -398,8 +400,19 @@ class NotificationService:
             body: Notification body, the module's tag included.
             url: In-app deep link opened on tap.
             tag: Optional push tag (collapses same-tag notifications on the device).
+            payload: What the notification is about (its site, its missions), which the module reads back to describe
+                it on its page; the sites of its cases are photographed right away.
         """
-        await self._dispatch(user_id=user_id, category=category, level=level, title=title, body=body, url=url, tag=tag)
+        await self._dispatch(
+            user_id=user_id,
+            category=category,
+            level=level,
+            title=title,
+            body=body,
+            url=url,
+            tag=tag,
+            payload=dict(payload) if payload else None,
+        )
 
     async def notify_module_page_event(
         self,
@@ -878,27 +891,48 @@ class NotificationService:
         body: str,
         url: str,
         tag: str | None = None,
+        payload: dict[str, Any] | None = None,
     ) -> None:
         """
         Persist a notification (guaranteed) then push it to the user's devices (best-effort).
 
         Args:
             user_id: Recipient.
-            category: Domain (email / demo / sale / system / recap).
+            category: Domain (email / demo / sale / system / recap, or a product module's key).
             level: Visual level (info / success / warning / error).
             title: Notification title.
             body: Notification body.
             url: In-app deep link opened on tap.
             tag: Optional push tag (collapses same-tag notifications on the device).
+            payload: What a product module's notification is about, for its page.
         """
-        notification_id = await asyncio.to_thread(self._persist, user_id, category, level, title, body, url)
+        notification_id = await asyncio.to_thread(self._persist, user_id, category, level, title, body, url, payload)
         # Tapping the push opens the notification's own page (full content + a link to
         # the resource), not the generic deep link — the resource url stays on the row.
         push_url = f"/dashboard/notifications/{notification_id}" if notification_id else url
         await push_service.notify(user_id, title, body, push_url, tag)
+        if notification_id is not None and self._is_module_category(category):
+            from services.notification_detail_service import notification_detail_service
+
+            notification_detail_service.prepare_in_background(notification_id)
 
     @staticmethod
-    def _persist(user_id: int, category: str, level: str, title: str, body: str, url: str) -> int | None:
+    def _is_module_category(category: str) -> bool:
+        """Whether a notification was raised by an installed product module (its page then shows the module's cases)."""
+        from core.product_modules.registry import product_module_registry
+
+        return product_module_registry.get(category) is not None
+
+    @staticmethod
+    def _persist(
+        user_id: int,
+        category: str,
+        level: str,
+        title: str,
+        body: str,
+        url: str,
+        payload: dict[str, Any] | None = None,
+    ) -> int | None:
         """
         Store a notification in the in-app log (own session; never raises).
 
@@ -909,6 +943,7 @@ class NotificationService:
             title: Notification title.
             body: Notification body.
             url: Deep link.
+            payload: What a product module's notification is about, None for the others.
 
         Returns:
             The created notification id, or ``None`` when persistence failed.
@@ -922,6 +957,7 @@ class NotificationService:
                 title=title,
                 body=body,
                 url=url,
+                payload=payload,
             )
             db.add(notification)
             db.commit()
@@ -957,16 +993,28 @@ class NotificationService:
     @staticmethod
     def purge_old(days: int = _RETENTION_DAYS) -> None:
         """
-        Delete notifications older than ``days`` (in-app log retention).
+        Delete notifications older than ``days`` (in-app log retention), and the screenshots taken for their page.
 
         Args:
             days: Retention window in days.
         """
+        from services.notification_detail_service import notification_detail_service
+        from services.r2_storage_service import r2_storage
+
         db = SessionLocal()
         try:
             cutoff = datetime.utcnow() - timedelta(days=days)
+            screenshot_keys: list[str] = [
+                key
+                for (attachments,) in db.query(Notification.attachments).filter(
+                    Notification.created_at < cutoff, Notification.attachments.is_not(None)
+                )
+                for key in notification_detail_service.screenshot_keys(attachments)
+            ]
             db.query(Notification).filter(Notification.created_at < cutoff).delete(synchronize_session=False)
             db.commit()
+            if screenshot_keys and r2_storage.is_configured():
+                r2_storage.delete_many(screenshot_keys)
         except Exception as exc:
             logger.warning("notification purge failed: %s", exc)
         finally:

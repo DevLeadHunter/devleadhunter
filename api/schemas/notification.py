@@ -4,6 +4,7 @@ plus the persisted in-app notification history.
 """
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -82,3 +83,107 @@ class NotificationListResponse(BaseModel):
 
     items: list[NotificationOut]
     unread_count: int
+
+
+class NotificationTagOut(BaseModel):
+    """The label naming a case at a glance (« Site piraté »), with its colour."""
+
+    label: str
+    tone: str
+
+
+class NotificationFactOut(BaseModel):
+    """One line of a case's facts."""
+
+    label: str
+    value: str
+
+
+class NotificationLinkOut(BaseModel):
+    """A page outside the dashboard to look at (the site, the ad)."""
+
+    label: str
+    url: str
+
+
+class NotificationEvidenceOut(BaseModel):
+    """What proves a case, line by line."""
+
+    title: str
+    items: list[str]
+
+
+class NotificationScreenshotOut(BaseModel):
+    """One photograph of a case's site: its top, and the whole page when it was kept."""
+
+    view: Literal["desktop", "mobile"]
+    label: str
+    url: str
+    full_url: str | None = None
+
+
+class NotificationScreenshotsOut(BaseModel):
+    """The photographs of a case's site: none to take, being taken, taken, or impossible (with the reason)."""
+
+    status: Literal["none", "pending", "ready", "failed"]
+    items: list[NotificationScreenshotOut] = Field(default_factory=list)
+    failure: str | None = None
+
+
+class NotificationEmailOut(BaseModel):
+    """Where the email of a case stands: it can be written, it cannot (why), it left, or the owner said no."""
+
+    status: Literal["available", "unavailable", "sent", "declined"]
+    recipient_email: str | None = None
+    refusal: str | None = None
+    sent_label: str | None = None
+
+
+class NotificationCaseOut(BaseModel):
+    """One case of a notification, described by its module."""
+
+    key: str
+    title: str
+    subtitle: str | None = None
+    tag: NotificationTagOut | None = None
+    summary: str
+    facts: list[NotificationFactOut] = Field(default_factory=list)
+    links: list[NotificationLinkOut] = Field(default_factory=list)
+    evidence: list[NotificationEvidenceOut] = Field(default_factory=list)
+    website_url: str | None = None
+    open_url: str | None = None
+    screenshots: NotificationScreenshotsOut
+    email: NotificationEmailOut | None = None
+
+
+class NotificationDetailResponse(BaseModel):
+    """A notification with everything its page shows: its cases, and where « Ouvrir » leads."""
+
+    notification: NotificationOut
+    module_label: str | None = None
+    open_url: str | None = None
+    open_label: str | None = None
+    cases: list[NotificationCaseOut] = Field(default_factory=list)
+
+
+class NotificationEmailDraftResponse(BaseModel):
+    """The email a case asks for, written and ready to be read again before it leaves."""
+
+    recipient_email: str
+    recipient_name: str
+    subject: str
+    body: str
+    is_written_by_model: bool
+
+
+class NotificationEmailSendRequest(BaseModel):
+    """The email of a case, as the owner kept it."""
+
+    subject: str = Field(..., min_length=1, max_length=300)
+    body: str = Field(..., min_length=1, max_length=12000)
+
+
+class NotificationEmailSentResponse(BaseModel):
+    """What left."""
+
+    sent_label: str

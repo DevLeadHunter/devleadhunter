@@ -53,6 +53,12 @@ _CORE_KIND_DISPLAY: dict[StorageObjectKind, tuple[str, str | None, str, str]] = 
     StorageObjectKind.PROSPECT_PHOTO: ("Photo prospect", "images/prospects/", "Photos prospects", "image"),
     StorageObjectKind.SUPPORT: ("Pièce jointe", "images/support/", "Support", "image"),
     StorageObjectKind.MANUAL: ("Import manuel", "uploads/manual/", "Imports manuels", "file"),
+    StorageObjectKind.NOTIFICATION_SCREENSHOT: (
+        "Capture de notification",
+        "images/notifications/",
+        "Captures des notifications",
+        "image",
+    ),
     StorageObjectKind.OTHER: ("Fichier", None, "", "file"),
 }
 
@@ -301,6 +307,8 @@ def _classify(key: str) -> str:
         return StorageObjectKind.PROSPECT_PHOTO.value
     if key.startswith(r2_storage.MANUAL_UPLOADS_PREFIX):
         return StorageObjectKind.MANUAL.value
+    if key.startswith(r2_storage.IMAGES_NOTIFICATIONS_PREFIX):
+        return StorageObjectKind.NOTIFICATION_SCREENSHOT.value
     return StorageObjectKind.OTHER.value
 
 

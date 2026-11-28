@@ -1,0 +1,205 @@
+"""
+Photographs a public website, on a computer and on a phone, for a notification's detail page.
+
+Google PageSpeed Insights loads the page in its own browser and hands back the whole page as an image: nothing runs
+a browser on the server, whose memory is shared with other projects. The top of each page (what a visitor sees
+first) is kept, plus the whole page on a computer, as WebP files in the bucket.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import binascii
+import io
+import logging
+import re
+from dataclasses import dataclass
+from typing import Any, ClassVar
+
+import httpx
+from PIL import Image
+
+from core.config import settings
+from services.r2_storage_service import r2_storage
+
+logger = logging.getLogger(__name__)
+
+
+class SiteScreenshotError(Exception):
+    """The site could not be photographed; the message says why, in French."""
+
+
+@dataclass(frozen=True)
+class SiteScreenshot:
+    """
+    One photograph of a site.
+
+    Attributes:
+        view: ``desktop`` or ``mobile``.
+        url: The top of the page, as a visitor sees it first.
+        full_url: The whole page, None when only the top is kept.
+        key: The bucket key of the top, to purge it with its notification.
+        full_key: The bucket key of the whole page, None when it is not kept.
+    """
+
+    view: str
+    url: str
+    full_url: str | None
+    key: str
+    full_key: str | None
+
+
+@dataclass(frozen=True)
+class _ScreenView:
+    """How one view is asked of PageSpeed Insights and cut."""
+
+    view: str
+    strategy: str
+    visible_height: int
+    keeps_full_page: bool
+
+
+class SiteScreenshotService:
+    """Asks PageSpeed Insights for the pages, cuts them and stores them."""
+
+    PAGESPEED_URL: ClassVar[str] = "https://www.googleapis.com/pagespeedonline/v5/runPagespeed"
+    REQUEST_TIMEOUT_SECONDS: ClassVar[float] = 150.0
+    FULL_PAGE_MAXIMUM_HEIGHT: ClassVar[int] = 6000
+    WEBP_QUALITY: ClassVar[int] = 80
+    VIEWS: ClassVar[tuple[_ScreenView, ...]] = (
+        _ScreenView(view="desktop", strategy="desktop", visible_height=860, keeps_full_page=True),
+        _ScreenView(view="mobile", strategy="mobile", visible_height=840, keeps_full_page=False),
+    )
+    _FAILURE_SENTENCES_BY_LIGHTHOUSE_ERROR: ClassVar[dict[str, str]] = {
+        "INSECURE_DOCUMENT_REQUEST": (
+            "Le navigateur refuse d’ouvrir la page : son certificat de sécurité n’est pas valable."
+        ),
+        "CHROME_INTERSTITIAL_ERROR": "Le navigateur affiche un avertissement à la place de la page.",
+        "ERRORED_DOCUMENT_REQUEST": "Le site répond par une erreur au lieu de la page.",
+        "FAILED_DOCUMENT_REQUEST": "Le site ne répond pas.",
+        "DNS_FAILURE": "L’adresse du site ne mène plus nulle part.",
+        "NO_FCP": "La page reste blanche pendant le chargement.",
+        "PAGE_HUNG": "La page ne finit pas de se charger.",
+    }
+    _LIGHTHOUSE_ERROR_CODE: ClassVar[re.Pattern[str]] = re.compile(r"Lighthouse returned error: ([A-Z_]+)")
+
+    async def capture(self, website_url: str, *, key_prefix: tuple[int, str]) -> list[SiteScreenshot]:
+        """
+        Photograph a site on a computer and on a phone.
+
+        Args:
+            website_url: The public address of the site.
+            key_prefix: The notification and the case the photographs are filed under.
+
+        Returns:
+            The photographs that could be taken, the computer first.
+
+        Raises:
+            SiteScreenshotError: Neither view could be taken, or the bucket is not configured.
+        """
+        if not r2_storage.is_configured():
+            raise SiteScreenshotError("Le stockage des captures n’est pas configuré.")
+        async with httpx.AsyncClient(timeout=self.REQUEST_TIMEOUT_SECONDS) as client:
+            outcomes: list[SiteScreenshot | BaseException] = await asyncio.gather(
+                *(self._capture_view(client, website_url, view, key_prefix) for view in self.VIEWS),
+                return_exceptions=True,
+            )
+        screenshots: list[SiteScreenshot] = [outcome for outcome in outcomes if isinstance(outcome, SiteScreenshot)]
+        if screenshots:
+            return screenshots
+        first_failure: BaseException | SiteScreenshot = outcomes[0]
+        if isinstance(first_failure, SiteScreenshotError):
+            raise first_failure
+        logger.warning("[SiteScreenshot] %s could not be photographed: %r", website_url, first_failure)
+        raise SiteScreenshotError("La page n’a pas pu être photographiée.")
+
+    async def _capture_view(
+        self, client: httpx.AsyncClient, website_url: str, view: _ScreenView, key_prefix: tuple[int, str]
+    ) -> SiteScreenshot:
+        """One view of a site, asked, cut and stored."""
+        page_image: bytes = await self._full_page_image(client, website_url, view.strategy)
+        visible, full = await asyncio.to_thread(self._cut, page_image, view)
+        notification_id, case_key = key_prefix
+        key: str = r2_storage.notification_screenshot_key(notification_id, case_key, view.view)
+        url: str = await asyncio.to_thread(r2_storage.upload_bytes, key, visible, "image/webp")
+        full_key: str | None = None
+        full_url: str | None = None
+        if full is not None:
+            full_key = r2_storage.notification_screenshot_key(notification_id, case_key, f"{view.view}-full")
+            full_url = await asyncio.to_thread(r2_storage.upload_bytes, full_key, full, "image/webp")
+        return SiteScreenshot(view=view.view, url=url, full_url=full_url, key=key, full_key=full_key)
+
+    async def _full_page_image(self, client: httpx.AsyncClient, website_url: str, strategy: str) -> bytes:
+        """
+        The whole page as PageSpeed Insights photographed it.
+
+        Raises:
+            SiteScreenshotError: PageSpeed Insights could not load the page, or answered without a photograph.
+        """
+        params: list[tuple[str, str]] = [("url", website_url), ("strategy", strategy), ("category", "PERFORMANCE")]
+        if settings.pagespeed_api_key:
+            params.append(("key", settings.pagespeed_api_key))
+        try:
+            response: httpx.Response = await client.get(self.PAGESPEED_URL, params=params)
+        except httpx.HTTPError as error:
+            raise SiteScreenshotError("Le service de capture de Google ne répond pas.") from error
+        if response.status_code == 429:
+            raise SiteScreenshotError("Trop de captures demandées en même temps : réessayez dans un moment.")
+        if response.status_code != 200:
+            raise SiteScreenshotError(self._failure_of(response))
+        payload: dict[str, Any] = response.json()
+        lighthouse: dict[str, Any] = payload.get("lighthouseResult") or {}
+        runtime_error: dict[str, Any] = lighthouse.get("runtimeError") or {}
+        if runtime_error.get("code") and runtime_error.get("code") != "NO_ERROR":
+            raise SiteScreenshotError(
+                self._FAILURE_SENTENCES_BY_LIGHTHOUSE_ERROR.get(
+                    str(runtime_error["code"]), "La page n’a pas pu être photographiée."
+                )
+            )
+        data_uri: object = ((lighthouse.get("fullPageScreenshot") or {}).get("screenshot") or {}).get("data")
+        if not isinstance(data_uri, str) or "," not in data_uri:
+            raise SiteScreenshotError("Google n’a pas rendu de capture de la page.")
+        try:
+            return base64.b64decode(data_uri.split(",", 1)[1])
+        except (binascii.Error, ValueError) as error:
+            raise SiteScreenshotError("Google n’a pas rendu de capture de la page.") from error
+
+    def _failure_of(self, response: httpx.Response) -> str:
+        """Why PageSpeed Insights refused, from the Lighthouse error its message names."""
+        try:
+            message: str = str(((response.json() or {}).get("error") or {}).get("message") or "")
+        except ValueError:
+            message = ""
+        code: re.Match[str] | None = self._LIGHTHOUSE_ERROR_CODE.search(message)
+        if code is not None and code.group(1) in self._FAILURE_SENTENCES_BY_LIGHTHOUSE_ERROR:
+            return self._FAILURE_SENTENCES_BY_LIGHTHOUSE_ERROR[code.group(1)]
+        logger.info("[SiteScreenshot] PageSpeed answered %s: %s", response.status_code, message[:300])
+        return "La page n’a pas pu être photographiée."
+
+    def _cut(self, page_image: bytes, view: _ScreenView) -> tuple[bytes, bytes | None]:
+        """
+        The top of the page and, when the view keeps it, the whole page, both as WebP.
+
+        Raises:
+            SiteScreenshotError: The photograph is not an image.
+        """
+        try:
+            with Image.open(io.BytesIO(page_image)) as image:
+                page: Image.Image = image.convert("RGB")
+        except (OSError, ValueError) as error:
+            raise SiteScreenshotError("Google n’a pas rendu de capture lisible.") from error
+        width, height = page.size
+        visible: bytes = self._webp(page.crop((0, 0, width, min(height, view.visible_height))))
+        if not view.keeps_full_page or height <= view.visible_height:
+            return visible, None
+        return visible, self._webp(page.crop((0, 0, width, min(height, self.FULL_PAGE_MAXIMUM_HEIGHT))))
+
+    def _webp(self, image: Image.Image) -> bytes:
+        """An image encoded as WebP."""
+        buffer: io.BytesIO = io.BytesIO()
+        image.save(buffer, format="WEBP", quality=self.WEBP_QUALITY, method=4)
+        return buffer.getvalue()
+
+
+site_screenshot_service = SiteScreenshotService()

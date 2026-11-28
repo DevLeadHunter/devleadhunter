@@ -9,8 +9,9 @@ complete, scrollable history and nothing is ever missed. Kept ~90 days.
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
-from sqlalchemy import ForeignKey, String, Text
+from sqlalchemy import JSON, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from core.database import Base
@@ -23,11 +24,14 @@ class Notification(Base):
     Attributes:
         id: Primary key.
         user_id: Owner of the notification.
-        category: Domain — email / demo / sale / system / recap.
+        category: Domain — email / demo / sale / system / recap, or the key of the product module that raised it.
         level: Visual level — info / success / warning / error.
         title: Notification title (emoji + prospect, or a label).
         body: Notification body (the action / detail).
         url: In-app deep link opened on click.
+        payload: What a product module's notification is about (its site, its missions), for its detail page.
+        attachments: The screenshots taken for the detail page, by case of the notification.
+        decisions: The owner's « no email » decisions, by case of the notification.
         read_at: When the user read it (NULL = unread).
         created_at: Creation timestamp.
     """
@@ -45,6 +49,9 @@ class Notification(Base):
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     body: Mapped[str] = mapped_column(Text, nullable=False, default="")
     url: Mapped[str] = mapped_column(String(500), nullable=False, default="/dashboard")
+    payload: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    attachments: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    decisions: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     read_at: Mapped[datetime | None] = mapped_column(nullable=True)
     created_at: Mapped[datetime] = mapped_column(default=datetime.utcnow, nullable=False, index=True)
 

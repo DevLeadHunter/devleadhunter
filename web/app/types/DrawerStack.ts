@@ -177,6 +177,13 @@ export type CoverageProspectsDrawerEntry = {
   zone: CoverageZone
 }
 
+export type NotificationEmailDrawerEntry = {
+  kind: 'notification-email'
+  notificationId: number
+  caseKey: string
+  caseTitle: string
+}
+
 /** One entry of a drawer the core itself renders. */
 export type CoreDrawerStackEntry =
   | ProspectDrawerEntry
@@ -202,6 +209,7 @@ export type CoreDrawerStackEntry =
   | OrderDrawerEntry
   | FinalizeSaleDrawerEntry
   | UserFormDrawerEntry
+  | NotificationEmailDrawerEntry
 
 export type CoreDrawerStackEntryKind = CoreDrawerStackEntry['kind']
 

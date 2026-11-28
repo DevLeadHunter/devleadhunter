@@ -235,6 +235,17 @@
       @back="drawerStack.back()"
       @saved="handleUserSaved"
     />
+
+    <UiNotificationEmailDrawer
+      :open="notificationEmailEntry !== null"
+      :notification-id="notificationEmailEntry?.notificationId ?? null"
+      :case-key="notificationEmailEntry?.caseKey ?? ''"
+      :case-title="notificationEmailEntry?.caseTitle ?? ''"
+      :show-back="hasPrevious"
+      @close="drawerStack.closeAll()"
+      @back="drawerStack.back()"
+      @sent="handleNotificationEmailSent"
+    />
   </div>
 </template>
 
@@ -267,6 +278,7 @@ import type {
   SendSmsDrawerEntry,
   SmsLogDrawerEntry,
   SendPolicyDrawerEntry,
+  NotificationEmailDrawerEntry,
   UserFormDrawerEntry,
 } from '~/types/DrawerStack'
 import type { SmsMessage } from '~/services/smsService'
@@ -491,6 +503,23 @@ const userFormEntry: ComputedRef<UserFormDrawerEntry | null> = computed((): User
 /** User saved from its drawer — refresh the list page, then leave the stack. */
 function handleUserSaved(): void {
   drawerStack.bumpUsersRefresh()
+  if (drawerStack.hasPrevious) {
+    drawerStack.back()
+  } else {
+    drawerStack.closeAll()
+  }
+}
+
+const notificationEmailEntry: ComputedRef<NotificationEmailDrawerEntry | null> = computed(
+  (): NotificationEmailDrawerEntry | null => {
+    return drawerStack.topEntry?.kind === 'notification-email' ? drawerStack.topEntry : null
+  },
+)
+
+/** A notification's email left — refresh its page, then leave the stack. */
+function handleNotificationEmailSent(): void {
+  drawerStack.bumpNotificationDetailRefresh()
+  drawerStack.bumpEmailLogsRefresh()
   if (drawerStack.hasPrevious) {
     drawerStack.back()
   } else {

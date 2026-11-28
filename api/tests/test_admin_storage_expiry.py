@@ -85,6 +85,7 @@ def test_every_key_prefix_maps_to_one_storage_kind() -> None:
         "images/support/2026/09/abc.png": StorageObjectKind.SUPPORT,
         "images/prospects/29/abc.jpg": StorageObjectKind.PROSPECT_PHOTO,
         "uploads/manual/2026/09/abc.jpg": StorageObjectKind.MANUAL,
+        "images/notifications/12/site-3-desktop-ab12cd34ef.webp": StorageObjectKind.NOTIFICATION_SCREENSHOT,
         "misc/readme.txt": StorageObjectKind.OTHER,
     }
 
