@@ -31,18 +31,21 @@ from core.product_modules.notification_detail import (
     NotificationDetail,
     NotificationEmailAction,
     NotificationEmailRequest,
+    NotificationProblemView,
     ProspectEmailBrief,
     ProspectEmailSender,
     StoredNotification,
     WrittenProspectEmail,
 )
 from core.product_modules.registry import product_module_registry
-from migrations import add_notification_detail_columns
+from migrations import add_notification_detail_columns, add_notification_email_drafts_column
+from models.email_signature import EmailSignature
 from models.notification import Notification
 from models.user import User
 from services.auth_service import get_current_user
 from services.notification_detail_service import NotificationDetailService
-from services.prospect_email_writer import ProspectEmailWriter
+from services.prospect_email_writer import ProspectEmailWriter, ProspectEmailWriting
+from services.r2_storage_service import r2_storage
 from services.site_screenshot_service import SiteScreenshot, SiteScreenshotError, SiteScreenshotService
 
 _CASE_KEY: str = "site-7"
@@ -95,6 +98,7 @@ class _FakeModule(ProductModule):
         self.seen: list[StoredNotification] = []
         self.sent: list[tuple[str, str, str]] = []
         self.send_refusal: str | None = None
+        self.problem_pages_built: list[tuple[str, NotificationProblemView]] = []
 
     def notification_detail(self, db: Session, notification: StoredNotification) -> NotificationDetail | None:
         self.seen.append(notification)
@@ -110,6 +114,10 @@ class _FakeModule(ProductModule):
         return NotificationEmailRequest(
             recipient_email="contact@entreprise.test", recipient_name="Entreprise Test", brief=_brief()
         )
+
+    async def notification_problem_page(self, website_url: str, problem_view: NotificationProblemView) -> str | None:
+        self.problem_pages_built.append((website_url, problem_view))
+        return "<html><body><section>Liens cachés</section></body></html>"
 
     async def send_notification_email(
         self, db: Session, notification: StoredNotification, case_key: str, *, subject: str, body: str
@@ -179,6 +187,44 @@ def screenshots_taken(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 
     monkeypatch.setattr(SiteScreenshotService, "capture", capture)
     return photographed
+
+
+@pytest.fixture
+def problem_pages_photographed(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Photographs of a problem's page that always succeed; returns the pages photographed."""
+    photographed: list[str] = []
+
+    async def capture_page(
+        _self: SiteScreenshotService, page_html: str, *, key_prefix: tuple[int, str]
+    ) -> SiteScreenshot:
+        photographed.append(page_html)
+        notification_id, case_key = key_prefix
+        return SiteScreenshot(
+            view="problem",
+            url=f"https://bucket.example/{notification_id}/{case_key}-problem.webp",
+            full_url=None,
+            key=f"images/notifications/{notification_id}/{case_key}-problem.webp",
+            full_key=None,
+        )
+
+    monkeypatch.setattr(SiteScreenshotService, "capture_page", capture_page)
+    return photographed
+
+
+@pytest.fixture
+def emails_written(monkeypatch: pytest.MonkeyPatch) -> list[ProspectEmailBrief]:
+    """A writer that numbers the emails it writes; returns the briefs it was handed."""
+    briefs: list[ProspectEmailBrief] = []
+
+    async def write(_self: ProspectEmailWriter, brief: ProspectEmailBrief) -> ProspectEmailWriting:
+        briefs.append(brief)
+        email = WrittenProspectEmail(
+            subject=f"Objet {len(briefs)}", paragraphs=["Bonjour,", f"Texte {len(briefs)}.", "Bonne journée,"]
+        )
+        return ProspectEmailWriting(email=email, is_written_by_model=True)
+
+    monkeypatch.setattr(ProspectEmailWriter, "write", write)
+    return briefs
 
 
 def _notification(db: Session, owner: User, *, category: str = "fake-module", **changes: Any) -> Notification:
@@ -259,6 +305,57 @@ class TestTheNotificationPage:
             "failure": None,
         }
         assert screenshots_taken == [_WEBSITE]
+
+    def test_a_case_s_problem_is_photographed_first_on_the_page_its_module_builds(
+        self,
+        db: Session,
+        owner: User,
+        service: NotificationDetailService,
+        fake_module: _FakeModule,
+        screenshots_taken: list[str],
+        problem_pages_photographed: list[str],
+    ) -> None:
+        problem_view = NotificationProblemView(label="Ce qui est caché", data={"point_key": "hacked"})
+        fake_module.case = _case(problem_view=problem_view)
+        row = _notification(db, owner)
+
+        _detail(service, db, row)
+        db.refresh(row)
+        items: list[dict[str, Any]] = _detail(service, db, row)["cases"][0]["screenshots"]["items"]
+
+        assert [(item["view"], item["label"]) for item in items] == [
+            ("problem", "Ce qui est caché"),
+            ("desktop", "Sur ordinateur"),
+            ("mobile", "Sur téléphone"),
+        ]
+        assert fake_module.problem_pages_built == [(_WEBSITE, problem_view)]
+        assert problem_pages_photographed == ["<html><body><section>Liens cachés</section></body></html>"]
+
+    def test_photographs_taken_before_the_problem_could_be_shown_are_taken_again(
+        self,
+        db: Session,
+        owner: User,
+        service: NotificationDetailService,
+        fake_module: _FakeModule,
+        screenshots_taken: list[str],
+        problem_pages_photographed: list[str],
+    ) -> None:
+        fake_module.case = _case(problem_view=NotificationProblemView(label="Ce qui est caché"))
+        old_entry: dict[str, Any] = {
+            "status": "ready",
+            "website_url": _WEBSITE,
+            "started_at": naive_utc_now().isoformat(),
+            "items": [{"view": "desktop", "url": "https://bucket.example/old.webp", "key": "images/old.webp"}],
+        }
+        row = _notification(db, owner, attachments={_CASE_KEY: old_entry})
+
+        first: dict[str, Any] = _detail(service, db, row)
+        db.refresh(row)
+        second: dict[str, Any] = _detail(service, db, row)
+
+        assert first["cases"][0]["screenshots"]["status"] == "pending"
+        assert second["cases"][0]["screenshots"]["items"][0]["view"] == "problem"
+        assert (screenshots_taken, len(problem_pages_photographed)) == ([_WEBSITE], 1)
 
     def test_what_the_module_worked_out_for_an_old_notification_is_kept(
         self, db: Session, owner: User, service: NotificationDetailService, fake_module: _FakeModule
@@ -397,6 +494,73 @@ class TestTheOwnerSAnswers:
         assert fake_module.sent == [(_CASE_KEY, "Objet", "Bonjour,\n\nTexte.")]
         assert dict(row.decisions or {})[_CASE_KEY]["decision"] == "sent"
 
+    def test_the_email_written_once_is_shown_again_with_the_owner_s_changes_until_another_is_asked(
+        self,
+        db: Session,
+        owner: User,
+        service: NotificationDetailService,
+        fake_module: _FakeModule,
+        emails_written: list[ProspectEmailBrief],
+    ) -> None:
+        row = _notification(db, owner)
+
+        written = asyncio.run(service.draft_email(db, row, _CASE_KEY))
+        reopened = asyncio.run(service.draft_email(db, row, _CASE_KEY))
+        service.save_email_draft(db, row, _CASE_KEY, subject=" Objet retouché ", body="Bonjour,\n\nRetouché.")
+        reopened_after_changes = asyncio.run(service.draft_email(db, row, _CASE_KEY))
+        rewritten = asyncio.run(service.draft_email(db, row, _CASE_KEY, should_rewrite=True))
+
+        assert (written.subject, reopened.subject, reopened.body) == ("Objet 1", "Objet 1", written.body)
+        assert (reopened_after_changes.subject, reopened_after_changes.body) == (
+            "Objet retouché",
+            "Bonjour,\n\nRetouché.",
+        )
+        assert (rewritten.subject, len(emails_written)) == ("Objet 2", 2)
+
+    def test_the_kept_email_is_dropped_once_it_left(
+        self,
+        db: Session,
+        owner: User,
+        service: NotificationDetailService,
+        fake_module: _FakeModule,
+        emails_written: list[ProspectEmailBrief],
+    ) -> None:
+        row = _notification(db, owner)
+        asyncio.run(service.draft_email(db, row, _CASE_KEY))
+
+        asyncio.run(service.send_email(db, row, _CASE_KEY, subject="Objet 1", body="Bonjour,\n\nTexte 1."))
+
+        assert row.email_drafts is None
+
+    def test_changes_to_an_email_never_written_are_refused(
+        self, db: Session, owner: User, service: NotificationDetailService, fake_module: _FakeModule
+    ) -> None:
+        row = _notification(db, owner)
+
+        with pytest.raises(NotificationActionError, match="pas encore été écrit"):
+            service.save_email_draft(db, row, _CASE_KEY, subject="Objet", body="Bonjour,")
+
+    def test_the_draft_names_the_signature_the_email_will_carry(
+        self,
+        db: Session,
+        owner: User,
+        service: NotificationDetailService,
+        fake_module: _FakeModule,
+        emails_written: list[ProspectEmailBrief],
+    ) -> None:
+        row = _notification(db, owner)
+        unsigned = asyncio.run(service.draft_email(db, row, _CASE_KEY))
+        db.add(
+            EmailSignature(
+                user_id=owner.id, name="Signature Dibodev", content_html="<p>Camille Martin</p>", is_default=True
+            )
+        )
+        db.commit()
+
+        signed = asyncio.run(service.draft_email(db, row, _CASE_KEY))
+
+        assert (unsigned.signature_name, signed.signature_name) == (None, "Signature Dibodev")
+
     def test_an_empty_email_never_reaches_the_module(
         self, db: Session, owner: User, service: NotificationDetailService, fake_module: _FakeModule
     ) -> None:
@@ -459,6 +623,20 @@ class TestTheRoutes:
             409,
             "Ce prospect a demandé à ne plus être contacté.",
         )
+
+    def test_the_kept_email_is_read_again_changed_and_rewritten_only_when_asked(
+        self, client: TestClient, db: Session, owner: User, fake_module: _FakeModule, emails_written: list[Any]
+    ) -> None:
+        row = _notification(db, owner)
+        draft_path: str = f"/notifications/{row.id}/cases/{_CASE_KEY}/email-draft"
+
+        written = client.post(draft_path).json()
+        saved = client.put(draft_path, json={"subject": "Objet retouché", "body": "Bonjour,"})
+        reopened = client.post(draft_path).json()
+        rewritten = client.post(f"{draft_path}?rewrite=true").json()
+
+        assert (written["subject"], saved.status_code, reopened["subject"]) == ("Objet 1", 204, "Objet retouché")
+        assert (rewritten["subject"], len(emails_written)) == ("Objet 2", 2)
 
     def test_another_owner_s_notification_is_not_found(
         self, client: TestClient, db: Session, owner: User, fake_module: _FakeModule
@@ -561,6 +739,48 @@ class TestTheScreenshots:
         assert desktop_page is not None and Image.open(io.BytesIO(desktop_page)).size == (1350, 2400)
         assert (Image.open(io.BytesIO(mobile_top)).size, mobile_page) == ((1350, 840), None)
 
+    @pytest.mark.parametrize("does_google_answer", [True, False], ids=["photographed", "google-fails"])
+    def test_the_page_of_a_problem_leaves_the_bucket_once_photographed(
+        self, monkeypatch: pytest.MonkeyPatch, does_google_answer: bool
+    ) -> None:
+        uploaded: list[tuple[str, bytes, str | None]] = []
+        deleted: list[str] = []
+        photographed_urls: list[str] = []
+
+        def upload_bytes(key: str, data: bytes, content_type: str | None = None) -> str:
+            uploaded.append((key, data, content_type))
+            return f"https://r2.test/{key}"
+
+        monkeypatch.setattr(r2_storage, "is_configured", lambda: True)
+        monkeypatch.setattr(r2_storage, "upload_bytes", upload_bytes)
+        monkeypatch.setattr(r2_storage, "delete", deleted.append)
+
+        async def capture_view(
+            _self: SiteScreenshotService, _client: Any, page_url: str, *_args: Any
+        ) -> SiteScreenshot:
+            photographed_urls.append(page_url)
+            if not does_google_answer:
+                raise SiteScreenshotError("Le site ne répond pas.")
+            return SiteScreenshot(view="problem", url="u", full_url=None, key="k", full_key=None)
+
+        monkeypatch.setattr(SiteScreenshotService, "_capture_view", capture_view)
+
+        async def photograph() -> SiteScreenshot | None:
+            try:
+                return await SiteScreenshotService().capture_page("<p>é</p>", key_prefix=(12, _CASE_KEY))
+            except SiteScreenshotError:
+                return None
+
+        screenshot: SiteScreenshot | None = asyncio.run(photograph())
+
+        page_key: str = uploaded[0][0]
+        assert (uploaded[0][1:], photographed_urls, deleted) == (
+            ("<p>é</p>".encode(), "text/html; charset=utf-8"),
+            [f"https://r2.test/{page_key}"],
+            [page_key],
+        )
+        assert (screenshot is not None) is does_google_answer
+
     def test_the_screenshots_leave_the_bucket_with_their_notification(
         self, db: Session, owner: User, engine: Engine, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -604,3 +824,15 @@ def test_the_migration_adds_the_three_columns_once() -> None:
         "attachments",
         "decisions",
     }
+
+
+def test_the_migration_adds_the_email_drafts_column_once() -> None:
+    from sqlalchemy import create_engine
+
+    engine = create_engine("sqlite://")
+    Table("notifications", MetaData(), Column("id", Integer, primary_key=True)).create(engine)
+
+    add_notification_email_drafts_column.run_migration(engine)
+    add_notification_email_drafts_column.run_migration(engine)
+
+    assert "email_drafts" in {column["name"] for column in inspect(engine).get_columns("notifications")}

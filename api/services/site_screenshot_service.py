@@ -1,9 +1,11 @@
 """
-Photographs a public website, on a computer and on a phone, for a notification's detail page.
+Photographs a public website, on a computer and on a phone, for a notification's detail page, and the page a module
+builds to show a case's problem.
 
 Google PageSpeed Insights loads the page in its own browser and hands back the whole page as an image: nothing runs
 a browser on the server, whose memory is shared with other projects. The top of each page (what a visitor sees
-first) is kept, plus the whole page on a computer, as WebP files in the bucket.
+first) is kept, plus the whole page on a computer, as WebP files in the bucket. The page of a problem is put in the
+bucket only while it is photographed.
 """
 
 from __future__ import annotations
@@ -36,7 +38,7 @@ class SiteScreenshot:
     One photograph of a site.
 
     Attributes:
-        view: ``desktop`` or ``mobile``.
+        view: ``problem``, ``desktop`` or ``mobile``.
         url: The top of the page, as a visitor sees it first.
         full_url: The whole page, None when only the top is kept.
         key: The bucket key of the top, to purge it with its notification.
@@ -70,6 +72,9 @@ class SiteScreenshotService:
     VIEWS: ClassVar[tuple[_ScreenView, ...]] = (
         _ScreenView(view="desktop", strategy="desktop", visible_height=860, keeps_full_page=True),
         _ScreenView(view="mobile", strategy="mobile", visible_height=840, keeps_full_page=False),
+    )
+    PROBLEM_VIEW: ClassVar[_ScreenView] = _ScreenView(
+        view="problem", strategy="desktop", visible_height=900, keeps_full_page=True
     )
     _FAILURE_SENTENCES_BY_LIGHTHOUSE_ERROR: ClassVar[dict[str, str]] = {
         "INSECURE_DOCUMENT_REQUEST": (
@@ -113,6 +118,33 @@ class SiteScreenshotService:
             raise first_failure
         logger.warning("[SiteScreenshot] %s could not be photographed: %r", website_url, first_failure)
         raise SiteScreenshotError("La page n’a pas pu être photographiée.")
+
+    async def capture_page(self, page_html: str, *, key_prefix: tuple[int, str]) -> SiteScreenshot:
+        """
+        Photograph a page the core hosts only for the photograph: the page of a case's problem, brought into view.
+
+        Args:
+            page_html: The page.
+            key_prefix: The notification and the case the photograph is filed under.
+
+        Returns:
+            The photograph, on a computer.
+
+        Raises:
+            SiteScreenshotError: The page could not be photographed, or the bucket is not configured.
+        """
+        if not r2_storage.is_configured():
+            raise SiteScreenshotError("Le stockage des captures n’est pas configuré.")
+        notification_id, case_key = key_prefix
+        page_key: str = r2_storage.notification_problem_page_key(notification_id, case_key)
+        page_url: str = await asyncio.to_thread(
+            r2_storage.upload_bytes, page_key, page_html.encode("utf-8"), "text/html; charset=utf-8"
+        )
+        try:
+            async with httpx.AsyncClient(timeout=self.REQUEST_TIMEOUT_SECONDS) as client:
+                return await self._capture_view(client, page_url, self.PROBLEM_VIEW, key_prefix)
+        finally:
+            await asyncio.to_thread(r2_storage.delete, page_key)
 
     async def _capture_view(
         self, client: httpx.AsyncClient, website_url: str, view: _ScreenView, key_prefix: tuple[int, str]

@@ -42,7 +42,7 @@ class ProspectEmailWriter:
     MAXIMUM_OUTPUT_TOKENS: ClassVar[int] = 8000
     REQUEST_TIMEOUT_SECONDS: ClassVar[float] = 90.0
     REFUSAL_FALLBACK_BETA: ClassVar[str] = "server-side-fallback-2026-07-01"
-    MAXIMUM_WORDS: ClassVar[int] = 230
+    MAXIMUM_WORDS: ClassVar[int] = 150
     MAXIMUM_SUBJECT_LENGTH: ClassVar[int] = 90
     GREETING: ClassVar[str] = "Bonjour,"
     FAREWELL: ClassVar[str] = "Bonne journée,"
@@ -60,11 +60,14 @@ class ProspectEmailWriter:
     }
     RULES: ClassVar[str] = (
         "Tu écris, à la place d’un indépendant, le premier mail qu’il envoie à une entreprise qu’il ne connaît pas. "
-        "Il relit ton mail avant de l’envoyer, sous son nom.\n\n"
+        "Il relit ton mail avant de l’envoyer, sous son nom. Le but : la convaincre de lui répondre.\n\n"
         "Ce que le mail dit, franchement et sans rien laisser deviner :\n"
         "- qui écrit (son nom et ce qu’il fait, en une phrase) ;\n"
         "- ce qu’il a vu ou lu, avec les faits donnés et rien d’autre ;\n"
-        "- ce qu’il propose ;\n"
+        "- quand les faits parlent d’un problème, ce qu’il peut coûter à l’entreprise si rien n’est fait, avec ce que "
+        "les faits en disent ; jamais une phrase qui le minimise (« vos visiteurs ne voient rien », « ce n’est pas "
+        "grave », « rien d’urgent ») ;\n"
+        "- ce qu’il fait pour elle et ce qu’elle y gagne ;\n"
         "- le prix quand il est donné, recopié tel quel : jamais « environ », « à partir de », « ≈ » ni une autre "
         "somme ;\n"
         "- comment dire non : une phrase simple qui dit qu’une réponse négative suffit et qu’il ne relancera pas.\n\n"
@@ -81,7 +84,8 @@ class ProspectEmailWriter:
         "La forme :\n"
         "- le premier paragraphe est exactement « Bonjour, » ; le dernier est exactement « Bonne journée, » ; la "
         "signature est ajoutée après, ne l’écris pas ;\n"
-        "- entre les deux, trois à cinq paragraphes courts, 90 à 170 mots en tout ;\n"
+        "- entre les deux, deux ou trois paragraphes courts, 60 à 110 mots en tout : chaque phrase sert à "
+        "convaincre, aucune ne redit une autre ;\n"
         "- l’objet est court (60 caractères au plus), concret, sans « Re: », sans majuscules partout.\n\n"
         "Tu réponds par un objet JSON : « subject » (l’objet) et « paragraphs » (les paragraphes, dans l’ordre)."
     )

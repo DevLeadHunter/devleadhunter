@@ -69,7 +69,7 @@ export type NotificationCaseEvidence = {
   items: string[]
 }
 
-export type NotificationScreenshotView = 'desktop' | 'mobile'
+export type NotificationScreenshotView = 'problem' | 'desktop' | 'mobile'
 
 export type NotificationScreenshot = {
   view: NotificationScreenshotView
@@ -124,6 +124,7 @@ export type NotificationEmailDraft = {
   subject: string
   body: string
   is_written_by_model: boolean
+  signature_name: string | null
 }
 
 export type NotificationEmailToSend = {
@@ -207,17 +208,35 @@ export class NotificationsService {
   }
 
   /**
-   * Have the email of a case written (by the AI), to read it again before it leaves.
+   * The email of a case, to read it again before it leaves: the one already written, else one the AI writes.
    *
    * @param id - The notification id.
    * @param caseKey - The case.
-   * @returns The recipient, the subject and the text.
+   * @param shouldRewrite - True to have the AI write it again, the kept one replaced.
+   * @returns The recipient, the subject, the text and the signature it carries.
    */
-  static async draftCaseEmail(id: number, caseKey: string): Promise<NotificationEmailDraft> {
+  static async draftCaseEmail(
+    id: number,
+    caseKey: string,
+    shouldRewrite: boolean = false,
+  ): Promise<NotificationEmailDraft> {
+    const rewriteQuery: string = shouldRewrite ? '?rewrite=true' : ''
     return ApiClient.post<NotificationEmailDraft>(
-      `/api/v1/notifications/${id}/cases/${encodeURIComponent(caseKey)}/email-draft`,
+      `/api/v1/notifications/${id}/cases/${encodeURIComponent(caseKey)}/email-draft${rewriteQuery}`,
       {},
     )
+  }
+
+  /**
+   * Keep the changes made to the email of a case, so reopening it shows them.
+   *
+   * @param id - The notification id.
+   * @param caseKey - The case.
+   * @param email - The subject and the text as they were left.
+   * @returns Nothing.
+   */
+  static async saveCaseEmailDraft(id: number, caseKey: string, email: NotificationEmailToSend): Promise<void> {
+    await ApiClient.put(`/api/v1/notifications/${id}/cases/${encodeURIComponent(caseKey)}/email-draft`, email)
   }
 
   /**

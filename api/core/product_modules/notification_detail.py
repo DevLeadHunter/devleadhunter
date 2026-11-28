@@ -102,6 +102,20 @@ class NotificationEvidence:
 
 
 @dataclass(frozen=True)
+class NotificationProblemView:
+    """
+    A photograph of the problem itself, for a problem a plain photograph of the site does not show (hidden links).
+
+    Attributes:
+        label: What the photograph shows (« Ce qui est caché dans la page d’accueil »).
+        data: What the module needs to build the page to photograph, which only it reads.
+    """
+
+    label: str
+    data: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
 class NotificationEmailAction:
     """
     Whether an email can leave for a case.
@@ -132,6 +146,8 @@ class NotificationCase:
         links: The pages outside the dashboard to look at.
         evidence: What proves the case.
         website_url: The site the core photographs (on a computer and on a phone), None when there is none.
+        problem_view: The photograph of the problem itself, on a page the module builds; None when the site's own
+            photographs show it.
         open_url: The module's page of the case, inside the dashboard.
         email: Whether an email can leave for the case, None when the case offers none.
     """
@@ -145,6 +161,7 @@ class NotificationCase:
     links: list[NotificationLink] = field(default_factory=list)
     evidence: list[NotificationEvidence] = field(default_factory=list)
     website_url: str | None = None
+    problem_view: NotificationProblemView | None = None
     open_url: str | None = None
     email: NotificationEmailAction | None = None
 

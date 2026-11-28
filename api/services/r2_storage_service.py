@@ -277,17 +277,34 @@ class R2StorageService:
         Args:
             notification_id: The notification, whose id folders its screenshots (purged with it).
             case_key: The case of the notification the screenshot shows.
-            view: What it shows (« desktop », « mobile », « desktop-full »).
+            view: What it shows (« desktop », « mobile », « desktop-full », « problem »).
 
         Returns:
             A unique object key: a screenshot taken again never reuses the address a browser may have cached.
         """
+        return cls._notification_file_key(notification_id, case_key, view, "webp")
+
+    @classmethod
+    def notification_problem_page_key(cls, notification_id: int, case_key: str) -> str:
+        """
+        Build the key of the page a notification's problem is photographed on, kept only during the photograph.
+
+        Args:
+            notification_id: The notification.
+            case_key: The case whose problem the page shows.
+
+        Returns:
+            A unique object key, next to the notification's screenshots.
+        """
+        return cls._notification_file_key(notification_id, case_key, "problem-page", "html")
+
+    @classmethod
+    def _notification_file_key(cls, notification_id: int, case_key: str, view: str, extension: str) -> str:
+        """A unique key in the folder of a notification's files, the case key reduced to safe characters."""
         safe_case_key: str = "".join(
             character if character.isalnum() or character == "-" else "-" for character in case_key
         )
-        return (
-            f"{cls.IMAGES_NOTIFICATIONS_PREFIX}/{notification_id}/{safe_case_key}-{view}-{uuid.uuid4().hex[:10]}.webp"
-        )
+        return f"{cls.IMAGES_NOTIFICATIONS_PREFIX}/{notification_id}/{safe_case_key}-{view}-{uuid.uuid4().hex[:10]}.{extension}"
 
     @staticmethod
     def public_url(key: str) -> str:

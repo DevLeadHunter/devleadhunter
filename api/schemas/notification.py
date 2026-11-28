@@ -114,9 +114,9 @@ class NotificationEvidenceOut(BaseModel):
 
 
 class NotificationScreenshotOut(BaseModel):
-    """One photograph of a case's site: its top, and the whole page when it was kept."""
+    """One photograph of a case: its problem brought into view, or its site on a computer or a phone."""
 
-    view: Literal["desktop", "mobile"]
+    view: Literal["problem", "desktop", "mobile"]
     label: str
     url: str
     full_url: str | None = None
@@ -167,13 +167,14 @@ class NotificationDetailResponse(BaseModel):
 
 
 class NotificationEmailDraftResponse(BaseModel):
-    """The email a case asks for, written and ready to be read again before it leaves."""
+    """The email a case asks for, written and ready to be read again before it leaves, and the signature it carries."""
 
     recipient_email: str
     recipient_name: str
     subject: str
     body: str
     is_written_by_model: bool
+    signature_name: str | None = None
 
 
 class NotificationEmailSendRequest(BaseModel):

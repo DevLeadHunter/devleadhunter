@@ -238,27 +238,58 @@ async def get_notification_detail(
 async def draft_case_email(
     notification_id: int,
     case_key: str,
+    rewrite: bool = False,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> Any:
     """
-    Write the email a case of the notification asks for, to be read again before it leaves.
+    The email a case of the notification asks for, to be read again before it leaves: the one already written,
+    else a new one.
 
     Args:
         notification_id: The notification.
         case_key: The case.
+        rewrite: True to have it written again, the kept one replaced.
         current_user: The authenticated user.
         db: Database session.
 
     Returns:
-        The recipient, the subject and the text.
+        The recipient, the subject, the text and the signature it carries.
 
     Raises:
         HTTPException: 409 when no email can leave for the case, with the reason in French.
     """
     row: Notification = _owned_notification(db, current_user, notification_id)
     try:
-        return await notification_detail_service.draft_email(db, row, case_key)
+        return await notification_detail_service.draft_email(db, row, case_key, should_rewrite=rewrite)
+    except NotificationActionError as error:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error)) from error
+
+
+@router.put("/{notification_id}/cases/{case_key}/email-draft", status_code=status.HTTP_204_NO_CONTENT)
+async def save_case_email_draft(
+    notification_id: int,
+    case_key: str,
+    payload: NotificationEmailSendRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> None:
+    """
+    Keep the owner's changes to the email of a case, so reopening it shows them.
+
+    Args:
+        notification_id: The notification.
+        case_key: The case.
+        payload: The subject and the text as the owner left them.
+        current_user: The authenticated user.
+        db: Database session.
+
+    Raises:
+        HTTPException: 409 when the email of the case was never written.
+    """
+    row: Notification = _owned_notification(db, current_user, notification_id)
+    try:
+        notification_detail_service.save_email_draft(db, row, case_key, subject=payload.subject, body=payload.body)
     except NotificationActionError as error:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error)) from error
 

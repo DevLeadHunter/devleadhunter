@@ -16,7 +16,21 @@
           title-id="notification-email-title"
           @back="emit('back')"
           @close="emit('close')"
-        />
+        >
+          <template #actions>
+            <button
+              v-if="!draftFailureMessage"
+              type="button"
+              class="flex h-7 w-7 items-center justify-center rounded text-[var(--app-ink-soft)] transition-colors hover:bg-[var(--app-surface-2)] hover:text-[var(--app-ink)] disabled:cursor-not-allowed disabled:opacity-40 pointer-coarse:size-11"
+              title="Réécrire le mail"
+              aria-label="Réécrire le mail"
+              :disabled="isDrafting || isSending"
+              @click="showDraft(true)"
+            >
+              <UIcon name="i-lucide-rotate-ccw" class="h-4 w-4" />
+            </button>
+          </template>
+        </UiDrawerHeader>
 
         <div v-if="isDrafting" class="flex flex-1 flex-col items-center justify-center gap-3 px-5 text-center">
           <UiLoader label="Rédaction du mail…" />
@@ -58,7 +72,13 @@
           </label>
 
           <div class="flex flex-col gap-2 text-xs leading-relaxed text-[var(--app-ink-soft)]">
-            <p>Votre signature est ajoutée à la fin du mail. Relisez et modifiez librement avant d'envoyer.</p>
+            <p>
+              <span v-if="signatureName">Votre signature « {{ signatureName }} » est ajoutée à la fin du mail.</span>
+              <span v-else class="text-[var(--app-red)]">
+                Aucune signature par défaut : le mail partira sans signature.
+              </span>
+              Relisez et modifiez librement avant d'envoyer.
+            </p>
             <p v-if="!isWrittenByModel">L'IA n'a pas répondu : voici le message habituel du module, à relire.</p>
           </div>
         </form>
@@ -93,10 +113,18 @@
 
 <script lang="ts" setup>
 import type { ComputedRef, EmitFn, PropType, Ref } from 'vue'
-import type { NotificationEmailDraft, NotificationEmailSent } from '~/services/notificationsService'
+import type {
+  NotificationEmailDraft,
+  NotificationEmailSent,
+  NotificationEmailToSend,
+} from '~/services/notificationsService'
 import type { UseToastReturn } from '~/types/Composables'
-import type { UiNotificationEmailDrawerEmits, UiNotificationEmailDrawerProps } from '~/types/UiNotificationEmailDrawer'
-import { computed, ref, watch } from 'vue'
+import type {
+  UiNotificationEmailDrawerCase,
+  UiNotificationEmailDrawerEmits,
+  UiNotificationEmailDrawerProps,
+} from '~/types/UiNotificationEmailDrawer'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useToast } from '~/composables/useToast'
 import { NotificationsService } from '~/services/notificationsService'
 
@@ -132,12 +160,17 @@ const recipientName: Ref<string> = ref('')
 const subject: Ref<string> = ref('')
 const body: Ref<string> = ref('')
 const isWrittenByModel: Ref<boolean> = ref(true)
+const signatureName: Ref<string | null> = ref(null)
+const savedSubject: Ref<string> = ref('')
+const savedBody: Ref<string> = ref('')
 const isDrafting: Ref<boolean> = ref(false)
 const isSending: Ref<boolean> = ref(false)
 const draftFailureMessage: Ref<string> = ref('')
 const sendFailureMessage: Ref<string> = ref('')
 
 let latestDraftRequestNumber: number = 0
+let shownDraftCase: UiNotificationEmailDrawerCase | null = null
+let pendingChangesSave: Promise<void> = Promise.resolve()
 
 const recipientLabel: ComputedRef<string> = computed((): string =>
   recipientName.value && recipientName.value !== recipientEmail.value
@@ -149,25 +182,41 @@ const canSend: ComputedRef<boolean> = computed(
   (): boolean => !isSending.value && subject.value.trim().length > 0 && body.value.trim().length > 0,
 )
 
+const hasUnsavedChanges: ComputedRef<boolean> = computed(
+  (): boolean => subject.value !== savedSubject.value || body.value !== savedBody.value,
+)
+
 /**
- * Have the email written by the API, replacing what the fields hold.
+ * Show the email of the case: the one already written, else one the AI writes; on demand, a new one.
+ * @param shouldRewrite - True to have the AI write it again, the shown one replaced.
  * @returns A promise resolved once the draft is shown, or its failure is.
  */
-async function writeDraft(): Promise<void> {
+async function showDraft(shouldRewrite: boolean): Promise<void> {
   if (props.notificationId === null) return
+  const draftCase: UiNotificationEmailDrawerCase = { notificationId: props.notificationId, caseKey: props.caseKey }
   latestDraftRequestNumber += 1
   const requestNumber: number = latestDraftRequestNumber
+  shownDraftCase = null
   isDrafting.value = true
   draftFailureMessage.value = ''
   sendFailureMessage.value = ''
   try {
-    const draft: NotificationEmailDraft = await NotificationsService.draftCaseEmail(props.notificationId, props.caseKey)
+    await pendingChangesSave
+    const draft: NotificationEmailDraft = await NotificationsService.draftCaseEmail(
+      draftCase.notificationId,
+      draftCase.caseKey,
+      shouldRewrite,
+    )
     if (requestNumber !== latestDraftRequestNumber) return
     recipientEmail.value = draft.recipient_email
     recipientName.value = draft.recipient_name
     subject.value = draft.subject
     body.value = draft.body
+    savedSubject.value = draft.subject
+    savedBody.value = draft.body
     isWrittenByModel.value = draft.is_written_by_model
+    signatureName.value = draft.signature_name
+    shownDraftCase = draftCase
   } catch (error: unknown) {
     if (requestNumber !== latestDraftRequestNumber) return
     draftFailureMessage.value = error instanceof Error ? error.message : "Le mail n'a pas pu être rédigé."
@@ -191,6 +240,7 @@ async function send(): Promise<void> {
       subject: subject.value.trim(),
       body: body.value.trim(),
     })
+    shownDraftCase = null
     toast.success(sent.sent_label)
     emit('sent', sent.sent_label)
   } catch (error: unknown) {
@@ -200,18 +250,47 @@ async function send(): Promise<void> {
   }
 }
 
+/**
+ * Save the changes made to the shown email on its notification, so reopening it shows them.
+ * @returns {void}
+ */
+function saveChanges(): void {
+  const draftCase: UiNotificationEmailDrawerCase | null = shownDraftCase
+  const email: NotificationEmailToSend = { subject: subject.value.trim(), body: body.value.trim() }
+  const isEmailComplete: boolean = email.subject.length > 0 && email.body.length > 0
+
+  if (draftCase === null || isSending.value || !hasUnsavedChanges.value || !isEmailComplete) {
+    return
+  }
+
+  savedSubject.value = subject.value
+  savedBody.value = body.value
+  pendingChangesSave = NotificationsService.saveCaseEmailDraft(
+    draftCase.notificationId,
+    draftCase.caseKey,
+    email,
+  ).catch((error: unknown): void => {
+    toast.error(error instanceof Error ? error.message : "Vos modifications du mail n'ont pas été gardées.")
+  })
+}
+
 watch(
   (): [boolean, number | null, string] => [props.open, props.notificationId, props.caseKey],
   ([isOpen]: [boolean, number | null, string]): void => {
+    saveChanges()
     if (!isOpen) return
     recipientEmail.value = ''
     recipientName.value = ''
     subject.value = ''
     body.value = ''
-    writeDraft()
+    showDraft(false)
   },
   { immediate: true },
 )
+
+onBeforeUnmount((): void => {
+  saveChanges()
+})
 </script>
 
 <style scoped>

@@ -24,9 +24,11 @@ from core.product_modules.notification_detail import (
     NotificationCase,
     NotificationDetail,
     NotificationEmailRequest,
+    NotificationProblemView,
     StoredNotification,
 )
 from core.product_modules.registry import product_module_registry
+from models.email_signature import EmailSignature
 from models.notification import Notification
 from schemas.notification import (
     NotificationCaseOut,
@@ -41,6 +43,7 @@ from schemas.notification import (
     NotificationScreenshotsOut,
     NotificationTagOut,
 )
+from services.email_signatures import get_default_signature
 from services.prospect_email_writer import ProspectEmailWriting, prospect_email_writer
 from services.r2_storage_service import r2_storage
 from services.site_screenshot_service import SiteScreenshot, SiteScreenshotError, site_screenshot_service
@@ -50,7 +53,7 @@ logger = logging.getLogger(__name__)
 _DASHBOARD_PATH: str = "/dashboard"
 _DECLINED: str = "declined"
 _SENT: str = "sent"
-_VIEW_LABELS: dict[str, str] = {"desktop": "Sur ordinateur", "mobile": "Sur téléphone"}
+_VIEW_LABELS: dict[str, str] = {"problem": "Le problème", "desktop": "Sur ordinateur", "mobile": "Sur téléphone"}
 
 
 @dataclass(frozen=True)
@@ -62,6 +65,7 @@ class _CaseScreenshots:
     started_at: datetime | None
     items: list[dict[str, Any]]
     failure: str | None
+    version: int
 
     @classmethod
     def read(cls, stored: object) -> _CaseScreenshots | None:
@@ -82,6 +86,7 @@ class _CaseScreenshots:
             started_at=started_at,
             items=[item for item in items if isinstance(item, dict)] if isinstance(items, list) else [],  # pyright: ignore[reportUnknownVariableType]
             failure=entry.get("failure") if isinstance(entry.get("failure"), str) else None,
+            version=entry["version"] if isinstance(entry.get("version"), int) else 1,
         )
 
 
@@ -91,6 +96,7 @@ class NotificationDetailService:
     PENDING_STALE_AFTER: ClassVar[timedelta] = timedelta(minutes=6)
     FAILURE_RETRIED_AFTER: ClassVar[timedelta] = timedelta(hours=1)
     CONCURRENT_CAPTURES: ClassVar[int] = 2
+    CAPTURE_VERSION: ClassVar[int] = 2
 
     def __init__(self) -> None:
         self._capture_tasks: set[asyncio.Task[None]] = set()
@@ -200,32 +206,77 @@ class NotificationDetailService:
             cases=cases,
         )
 
-    async def draft_email(self, db: Session, row: Notification, case_key: str) -> NotificationEmailDraftResponse:
+    async def draft_email(
+        self, db: Session, row: Notification, case_key: str, *, should_rewrite: bool = False
+    ) -> NotificationEmailDraftResponse:
         """
-        Write the email a case asks for, to be read again before it leaves.
+        The email a case asks for, to be read again before it leaves: the one already written, else a new one.
 
         Args:
             db: Active database session; its connection goes back to the pool while Claude writes.
             row: The notification row.
             case_key: The case.
+            should_rewrite: True to have Claude write it again, the kept one replaced.
 
         Returns:
-            The recipient, the subject and the text.
+            The recipient, the subject, the text and the signature the email will carry.
 
         Raises:
             NotificationActionError: No email can leave for the case; the reason is in French.
         """
         module: ProductModule = self._module_or_refuse(row)
         request: NotificationEmailRequest = module.notification_email_request(db, self.stored(row), case_key)
+        signature_name: str | None = self._signature_name(db, row.user_id)
+        kept_draft: dict[str, Any] | None = self._kept_draft(row, case_key)
+        if kept_draft is not None and not should_rewrite:
+            return NotificationEmailDraftResponse(
+                recipient_email=request.recipient_email,
+                recipient_name=request.recipient_name,
+                subject=str(kept_draft.get("subject") or ""),
+                body=str(kept_draft.get("body") or ""),
+                is_written_by_model=kept_draft.get("is_written_by_model") is True,
+                signature_name=signature_name,
+            )
         db.commit()
         writing: ProspectEmailWriting = await prospect_email_writer.write(request.brief)
+        self._keep_draft(
+            db,
+            row,
+            case_key,
+            {
+                "subject": writing.email.subject,
+                "body": writing.email.body,
+                "is_written_by_model": writing.is_written_by_model,
+                "written_at": naive_utc_now().isoformat(),
+            },
+        )
         return NotificationEmailDraftResponse(
             recipient_email=request.recipient_email,
             recipient_name=request.recipient_name,
             subject=writing.email.subject,
             body=writing.email.body,
             is_written_by_model=writing.is_written_by_model,
+            signature_name=signature_name,
         )
+
+    def save_email_draft(self, db: Session, row: Notification, case_key: str, *, subject: str, body: str) -> None:
+        """
+        Keep the owner's changes to the email of a case, so reopening it shows them.
+
+        Args:
+            db: Active database session.
+            row: The notification row.
+            case_key: The case.
+            subject: The subject as the owner left it.
+            body: The text as the owner left it.
+
+        Raises:
+            NotificationActionError: The email of the case was never written.
+        """
+        kept_draft: dict[str, Any] | None = self._kept_draft(row, case_key)
+        if kept_draft is None:
+            raise NotificationActionError("Ce mail n’a pas encore été écrit.")
+        self._keep_draft(db, row, case_key, {**kept_draft, "subject": subject.strip(), "body": body.strip()})
 
     async def send_email(self, db: Session, row: Notification, case_key: str, *, subject: str, body: str) -> str:
         """
@@ -256,6 +307,7 @@ class NotificationDetailService:
         self._record_decision(
             db, row, case_key, {"decision": _SENT, "at": naive_utc_now().isoformat(), "label": sent_label}
         )
+        self._forget_draft(db, row, case_key)
         return sent_label
 
     def decline(self, db: Session, row: Notification, case_key: str) -> None:
@@ -315,21 +367,25 @@ class NotificationDetailService:
                 if row is None:
                     return
                 detail: NotificationDetail | None = self.describe(db, row)
-                targets: list[tuple[str, str]] = [
-                    (case.key, case.website_url) for case in (detail.cases if detail else []) if case.website_url
+                module_key: str = row.category
+                cases_with_a_site: list[NotificationCase] = [
+                    case for case in (detail.cases if detail else []) if case.website_url
                 ]
-            for case_key, website_url in targets:
-                await self._start_capture(notification_id, case_key, website_url)
+            for case in cases_with_a_site:
+                await self._start_capture(notification_id, module_key, case)
         except Exception:
             logger.warning("[NotificationDetail] could not prepare notification %s", notification_id, exc_info=True)
 
     async def _screenshots_of(self, row: Notification, case: NotificationCase) -> NotificationScreenshotsOut:
-        """The photographs of a case's site; starts them when they were never taken, went stale, or failed long ago."""
+        """The photographs of a case's site; starts them when missing, stale, failed long ago, or without the problem."""
         if not case.website_url:
             return NotificationScreenshotsOut(status="none")
         entry: _CaseScreenshots | None = _CaseScreenshots.read((row.attachments or {}).get(case.key))
         now: datetime = naive_utc_now()
-        if entry is not None and entry.website_url == case.website_url:
+        is_missing_the_problem_photograph: bool = (
+            entry is not None and case.problem_view is not None and entry.version < self.CAPTURE_VERSION
+        )
+        if entry is not None and entry.website_url == case.website_url and not is_missing_the_problem_photograph:
             age: timedelta | None = now - entry.started_at if entry.started_at is not None else None
             if entry.status == "ready":
                 return NotificationScreenshotsOut(status="ready", items=self._screenshot_items(entry))
@@ -337,7 +393,7 @@ class NotificationDetailService:
                 return NotificationScreenshotsOut(status="failed", failure=entry.failure)
             if entry.status == "pending" and age is not None and age < self.PENDING_STALE_AFTER:
                 return NotificationScreenshotsOut(status="pending")
-        await self._start_capture(row.id, case.key, case.website_url)
+        await self._start_capture(row.id, row.category, case)
         return NotificationScreenshotsOut(status="pending")
 
     @staticmethod
@@ -349,74 +405,112 @@ class NotificationDetailService:
             url: object = item.get("url")
             if view not in _VIEW_LABELS or not isinstance(url, str):
                 continue
+            label: object = item.get("label")
             full_url: object = item.get("full_url")
             items.append(
                 NotificationScreenshotOut(
-                    view="desktop" if view == "desktop" else "mobile",
-                    label=_VIEW_LABELS[str(view)],
+                    view="problem" if view == "problem" else "desktop" if view == "desktop" else "mobile",
+                    label=label if isinstance(label, str) and label else _VIEW_LABELS[str(view)],
                     url=url,
                     full_url=full_url if isinstance(full_url, str) else None,
                 )
             )
         return items
 
-    async def _start_capture(self, notification_id: int, case_key: str, website_url: str) -> None:
+    async def _start_capture(self, notification_id: int, module_key: str, case: NotificationCase) -> None:
         """Mark a case's photographs as being taken and take them in the background."""
+        website_url: str = case.website_url or ""
         await self._write_case_screenshots(
             notification_id,
-            case_key,
-            {"status": "pending", "website_url": website_url, "started_at": naive_utc_now().isoformat(), "items": []},
+            case.key,
+            {
+                "status": "pending",
+                "version": self.CAPTURE_VERSION,
+                "website_url": website_url,
+                "started_at": naive_utc_now().isoformat(),
+                "items": [],
+            },
         )
         task: asyncio.Task[None] = asyncio.get_running_loop().create_task(
-            self._capture(notification_id, case_key, website_url)
+            self._capture(notification_id, module_key, case.key, website_url, case.problem_view)
         )
         self._capture_tasks.add(task)
         task.add_done_callback(self._capture_tasks.discard)
 
-    async def _capture(self, notification_id: int, case_key: str, website_url: str) -> None:
-        """Take a case's photographs and keep them on the notification, or the reason they could not be taken."""
+    async def _capture(
+        self,
+        notification_id: int,
+        module_key: str,
+        case_key: str,
+        website_url: str,
+        problem_view: NotificationProblemView | None,
+    ) -> None:
+        """Take a case's photographs, the problem first when its module shows it, or keep why none could be taken."""
         started_at: str = naive_utc_now().isoformat()
         async with self._slots():
-            try:
-                screenshots: list[SiteScreenshot] = await site_screenshot_service.capture(
-                    website_url, key_prefix=(notification_id, case_key)
-                )
-                entry: dict[str, Any] = {
-                    "status": "ready",
-                    "website_url": website_url,
-                    "started_at": started_at,
-                    "items": [
-                        {
-                            "view": screenshot.view,
-                            "url": screenshot.url,
-                            "full_url": screenshot.full_url,
-                            "key": screenshot.key,
-                            "full_key": screenshot.full_key,
-                        }
-                        for screenshot in screenshots
-                    ],
-                }
-            except SiteScreenshotError as error:
-                entry = {
-                    "status": "failed",
-                    "website_url": website_url,
-                    "started_at": started_at,
-                    "failure": str(error),
-                }
-            except Exception:
-                logger.warning("[NotificationDetail] screenshots of %s failed", website_url, exc_info=True)
-                entry = {
-                    "status": "failed",
-                    "website_url": website_url,
-                    "started_at": started_at,
-                    "failure": "La page n’a pas pu être photographiée.",
-                }
+            site_outcome, problem_screenshot = await asyncio.gather(
+                site_screenshot_service.capture(website_url, key_prefix=(notification_id, case_key)),
+                self._capture_problem(notification_id, module_key, case_key, website_url, problem_view),
+                return_exceptions=True,
+            )
+        items: list[dict[str, Any]] = []
+        if isinstance(problem_screenshot, SiteScreenshot) and problem_view is not None:
+            items.append(self._stored_item(problem_screenshot, problem_view.label))
+        if isinstance(site_outcome, list):
+            items.extend(self._stored_item(screenshot, None) for screenshot in site_outcome)
+        entry: dict[str, Any] = {
+            "status": "ready" if items else "failed",
+            "version": self.CAPTURE_VERSION,
+            "website_url": website_url,
+            "started_at": started_at,
+            "items": items,
+        }
+        if not items:
+            is_explained_failure: bool = isinstance(site_outcome, SiteScreenshotError)
+            entry["failure"] = str(site_outcome) if is_explained_failure else "La page n’a pas pu être photographiée."
+            if not is_explained_failure:
+                logger.warning("[NotificationDetail] screenshots of %s failed: %r", website_url, site_outcome)
         replaced_keys: list[str] = await self._write_case_screenshots(notification_id, case_key, entry)
         if replaced_keys:
             try:
                 await asyncio.to_thread(r2_storage.delete_many, replaced_keys)
             except Exception:
                 logger.warning("[NotificationDetail] old screenshots of notification %s kept", notification_id)
+
+    async def _capture_problem(
+        self,
+        notification_id: int,
+        module_key: str,
+        case_key: str,
+        website_url: str,
+        problem_view: NotificationProblemView | None,
+    ) -> SiteScreenshot | None:
+        """The photograph of a case's problem, on the page its module builds; None when there is none to take."""
+        module: ProductModule | None = product_module_registry.get(module_key)
+        if problem_view is None or module is None:
+            return None
+        try:
+            page_html: str | None = await module.notification_problem_page(website_url, problem_view)
+            if not page_html:
+                return None
+            return await site_screenshot_service.capture_page(page_html, key_prefix=(notification_id, case_key))
+        except Exception:
+            logger.warning(
+                "[NotificationDetail] the problem of %s could not be photographed", website_url, exc_info=True
+            )
+            return None
+
+    @staticmethod
+    def _stored_item(screenshot: SiteScreenshot, label: str | None) -> dict[str, Any]:
+        """A photograph as the notification's ``attachments`` keep it."""
+        return {
+            "view": screenshot.view,
+            "label": label,
+            "url": screenshot.url,
+            "full_url": screenshot.full_url,
+            "key": screenshot.key,
+            "full_key": screenshot.full_key,
+        }
 
     async def _write_case_screenshots(self, notification_id: int, case_key: str, entry: dict[str, Any]) -> list[str]:
         """
@@ -498,6 +592,36 @@ class NotificationDetailService:
         if module is None:
             raise NotificationActionError("Cette notification ne propose pas d’écrire.")
         return module
+
+    @staticmethod
+    def _signature_name(db: Session, user_id: int) -> str | None:
+        """The name of the signature every email of the owner carries, None when the owner has no default one."""
+        signature: EmailSignature | None = get_default_signature(db, user_id)
+        return signature.name if signature is not None and signature.content_html else None
+
+    @staticmethod
+    def _kept_draft(row: Notification, case_key: str) -> dict[str, Any] | None:
+        """The email already written for a case, None when it was not."""
+        kept: object = (row.email_drafts or {}).get(case_key)
+        if not isinstance(kept, dict):
+            return None
+        return {str(key): value for key, value in kept.items()}  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]
+
+    @staticmethod
+    def _keep_draft(db: Session, row: Notification, case_key: str, draft: dict[str, Any]) -> None:
+        """Keep the email of a case on the notification."""
+        drafts: dict[str, Any] = dict(row.email_drafts or {})
+        drafts[case_key] = draft
+        row.email_drafts = drafts
+        db.commit()
+
+    @staticmethod
+    def _forget_draft(db: Session, row: Notification, case_key: str) -> None:
+        """Drop the email of a case once it left."""
+        drafts: dict[str, Any] = dict(row.email_drafts or {})
+        if drafts.pop(case_key, None) is not None:
+            row.email_drafts = drafts or None
+            db.commit()
 
     @staticmethod
     def _record_decision(db: Session, row: Notification, case_key: str, decision: dict[str, Any]) -> None:

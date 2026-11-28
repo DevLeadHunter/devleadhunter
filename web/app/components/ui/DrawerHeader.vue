@@ -24,6 +24,7 @@
         <p v-if="props.subtitle" class="text-muted mt-0.5 truncate text-sm">{{ props.subtitle }}</p>
       </slot>
     </div>
+    <slot name="actions" />
     <button
       type="button"
       class="flex h-7 w-7 items-center justify-center rounded text-[var(--app-ink-soft)] transition-colors hover:bg-[var(--app-surface-2)] hover:text-[var(--app-ink)] pointer-coarse:size-11"

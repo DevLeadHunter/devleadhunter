@@ -23,25 +23,43 @@
       </div>
     </div>
 
-    <div v-else-if="props.screenshots.status === 'ready'" class="flex items-start gap-3">
+    <div v-else-if="props.screenshots.status === 'ready'" class="flex flex-col gap-3">
       <button
-        v-for="(screenshot, index) in props.screenshots.items"
-        :key="screenshot.view"
+        v-if="problemScreenshot"
         type="button"
-        class="group flex min-w-0 flex-col gap-1.5 text-left"
-        :class="screenshot.view === 'desktop' ? 'flex-[1.6_1_0%]' : 'flex-[0.5_1_0%]'"
-        :aria-label="`Agrandir la capture ${screenshot.label.toLowerCase()}`"
-        @click="openedScreenshotIndex = index"
+        class="group flex flex-col gap-1.5 text-left"
+        :aria-label="`Agrandir la capture : ${problemScreenshot.label}`"
+        @click="openedScreenshotIndex = 0"
       >
         <img
-          :src="screenshot.url"
-          :alt="`${props.siteName}, ${screenshot.label.toLowerCase()}`"
+          :src="problemScreenshot.url"
+          :alt="`${props.siteName}, ${problemScreenshot.label.toLowerCase()}`"
           loading="lazy"
-          class="w-full rounded-lg border border-[var(--app-line)] bg-[var(--app-surface-2)] object-cover object-top transition-opacity group-hover:opacity-90"
-          :class="screenshot.view === 'desktop' ? 'aspect-[1350/860]' : 'aspect-[412/840]'"
+          class="aspect-[1350/900] w-full rounded-lg border border-[var(--app-red)] bg-[var(--app-surface-2)] object-cover object-top transition-opacity group-hover:opacity-90"
         />
-        <span class="text-[11px] text-[var(--app-ink-soft)]">{{ screenshot.label }}</span>
+        <span class="text-[11px] font-medium text-[var(--app-red)]">{{ problemScreenshot.label }}</span>
       </button>
+
+      <div v-if="siteScreenshots.length > 0" class="flex items-start gap-3">
+        <button
+          v-for="(screenshot, siteScreenshotIndex) in siteScreenshots"
+          :key="screenshot.view"
+          type="button"
+          class="group flex min-w-0 flex-col gap-1.5 text-left"
+          :class="screenshot.view === 'desktop' ? 'flex-[1.6_1_0%]' : 'flex-[0.5_1_0%]'"
+          :aria-label="`Agrandir la capture ${screenshot.label.toLowerCase()}`"
+          @click="openedScreenshotIndex = siteScreenshotIndex + firstSiteScreenshotIndex"
+        >
+          <img
+            :src="screenshot.url"
+            :alt="`${props.siteName}, ${screenshot.label.toLowerCase()}`"
+            loading="lazy"
+            class="w-full rounded-lg border border-[var(--app-line)] bg-[var(--app-surface-2)] object-cover object-top transition-opacity group-hover:opacity-90"
+            :class="screenshot.view === 'desktop' ? 'aspect-[1350/860]' : 'aspect-[412/840]'"
+          />
+          <span class="text-[11px] text-[var(--app-ink-soft)]">{{ screenshot.label }}</span>
+        </button>
+      </div>
     </div>
 
     <UiImageLightbox v-model="openedScreenshotIndex" :photos="enlargedScreenshotUrls" />
@@ -67,7 +85,21 @@ const props: UiSiteScreenshotsProps = defineProps({
 
 const openedScreenshotIndex: Ref<number | null> = ref(null)
 
+const problemScreenshot: ComputedRef<NotificationScreenshot | null> = computed(
+  (): NotificationScreenshot | null =>
+    props.screenshots.items.find((screenshot: NotificationScreenshot): boolean => screenshot.view === 'problem') ??
+    null,
+)
+
+const siteScreenshots: ComputedRef<NotificationScreenshot[]> = computed((): NotificationScreenshot[] =>
+  props.screenshots.items.filter((screenshot: NotificationScreenshot): boolean => screenshot.view !== 'problem'),
+)
+
+const firstSiteScreenshotIndex: ComputedRef<number> = computed((): number => (problemScreenshot.value ? 1 : 0))
+
 const enlargedScreenshotUrls: ComputedRef<string[]> = computed((): string[] =>
-  props.screenshots.items.map((screenshot: NotificationScreenshot): string => screenshot.full_url ?? screenshot.url),
+  [...(problemScreenshot.value ? [problemScreenshot.value] : []), ...siteScreenshots.value].map(
+    (screenshot: NotificationScreenshot): string => screenshot.full_url ?? screenshot.url,
+  ),
 )
 </script>

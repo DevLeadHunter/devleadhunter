@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from core.product_modules.notification_detail import (
         NotificationDetail,
         NotificationEmailRequest,
+        NotificationProblemView,
         StoredNotification,
     )
     from core.product_modules.sidecar import SidecarVideoBuildApi
@@ -254,6 +255,19 @@ class ProductModule:
 
         Returns:
             Its cases, None when the module has nothing to add to the notification's own text.
+        """
+        return None
+
+    async def notification_problem_page(self, website_url: str, problem_view: NotificationProblemView) -> str | None:
+        """
+        The page the core photographs to show a case's problem: the site's own page, the problem brought into view.
+
+        Args:
+            website_url: The site of the case.
+            problem_view: What the case's ``problem_view`` asked for.
+
+        Returns:
+            The page's HTML, None when the problem can no longer be shown (the site was cleaned, it does not answer).
         """
         return None
 

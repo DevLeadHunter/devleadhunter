@@ -38,6 +38,10 @@ chargement est écarté (raison visible sur la page Modules) et le cœur tourne 
   le brief du mail d'un cas ; `send_notification_email` : l'envoi par le module). Le cœur photographie les sites
   (PageSpeed Insights, `services/site_screenshot_service.py`) et écrit le mail avec Claude
   (`services/prospect_email_writer.py`, `NOTIFICATION_EMAIL_MODEL`) ; le module envoie, avec ses propres règles.
+  Un cas qui porte un `problem_view` est aussi photographié sur la page que le module construit pour montrer son
+  problème (`notification_problem_page`, par exemple les liens cachés d'un site piraté, montrés dans un cadre) : le
+  cœur la dépose dans le bucket le temps de la photo, puis l'efface. Le mail écrit pour un cas est
+  gardé sur la notification (`notifications.email_drafts`) jusqu'à son envoi.
 - `api/core/product_modules/registry.py` : découverte par entry point `devleadhunter.product_modules`.
 - `api/services/product_module_service.py` : interrupteurs ; `api/services/campaign_offers.py` : les offres vues par
   le moteur de campagnes ; `api/services/product_module_loop_supervisor.py` : tâches de fond.
@@ -68,10 +72,13 @@ import Base`…) : il tourne toujours avec la racine `api/` du cœur dans le `sy
 - `GET /api/v1/notifications/{id}/detail` → `{ notification, module_label, open_url, open_label, cases: [{ key,
   title, subtitle, tag, summary, facts, links, evidence, website_url, open_url, screenshots: { status, items,
   failure }, email: { status, recipient_email, refusal, sent_label } }] }` ; `status` des captures : `none`,
-  `pending`, `ready`, `failed` ; `status` du mail : `available`, `unavailable`, `sent`, `declined`.
+  `pending`, `ready`, `failed` ; `view` d'une capture : `problem` (en premier, avec le libellé du module), `desktop`,
+  `mobile` ; `status` du mail : `available`, `unavailable`, `sent`, `declined`.
 - `POST /api/v1/notifications/{id}/cases/{case_key}/email-draft` → `{ recipient_email, recipient_name, subject, body,
-  is_written_by_model }` ; `POST …/email`, corps `{ subject, body }` → `{ sent_label }` ;
-  `PUT …/decline` → 204. Un refus du module répond 409 avec sa raison en français.
+  is_written_by_model, signature_name }` : le mail déjà écrit, sinon un nouveau ; `?rewrite=true` le fait réécrire.
+  `PUT …/email-draft`, corps `{ subject, body }` → 204 : garde les retouches (409 si le mail n'a jamais été écrit).
+  `POST …/email`, corps `{ subject, body }` → `{ sent_label }` ; `PUT …/decline` → 204. Un refus du module répond 409
+  avec sa raison en français.
 
 ### Contrats qui changent pour le dashboard
 

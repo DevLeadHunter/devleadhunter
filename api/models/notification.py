@@ -32,6 +32,7 @@ class Notification(Base):
         payload: What a product module's notification is about (its site, its missions), for its detail page.
         attachments: The screenshots taken for the detail page, by case of the notification.
         decisions: The owner's « no email » decisions, by case of the notification.
+        email_drafts: The email written for each case, kept until it leaves, so reopening it never writes it again.
         read_at: When the user read it (NULL = unread).
         created_at: Creation timestamp.
     """
@@ -52,6 +53,7 @@ class Notification(Base):
     payload: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     attachments: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     decisions: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    email_drafts: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     read_at: Mapped[datetime | None] = mapped_column(nullable=True)
     created_at: Mapped[datetime] = mapped_column(default=datetime.utcnow, nullable=False, index=True)
 

@@ -182,6 +182,7 @@ MIGRATION_MODULES: list[tuple[str, str]] = [
     ("add_sms_message_module_key", "migrations.add_sms_message_module_key"),
     ("clear_delivered_at_of_delayed_emails", "migrations.clear_delivered_at_of_delayed_emails"),
     ("add_notification_detail_columns", "migrations.add_notification_detail_columns"),
+    ("add_notification_email_drafts_column", "migrations.add_notification_email_drafts_column"),
 ]
 
 # Modules of this package that are not migrations and must not be registered.
