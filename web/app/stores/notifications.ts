@@ -65,7 +65,9 @@ export const useNotificationStore = defineStore('notifications', () => {
   watch(
     (): string => moduleStore.activeKey,
     (): void => {
-      if (pollTimer !== null) void refreshUnreadCount()
+      if (pollTimer !== null) {
+        refreshUnreadCount()
+      }
     },
   )
 

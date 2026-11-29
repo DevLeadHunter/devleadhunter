@@ -97,6 +97,7 @@ async function load(): Promise<void> {
   isLoading.value = true
   try {
     const page: NotificationHistory = await NotificationsService.getHistory(moduleKey, undefined, PAGE_SIZE)
+
     if (moduleKey !== moduleStore.activeKey) {
       return
     }
@@ -122,6 +123,7 @@ async function loadMore(): Promise<void> {
   isLoading.value = true
   try {
     const page: NotificationHistory = await NotificationsService.getHistory(moduleKey, last.id, PAGE_SIZE)
+
     if (moduleKey !== moduleStore.activeKey) {
       return
     }
@@ -168,6 +170,7 @@ async function refresh(): Promise<void> {
   }
   const moduleKey: string = moduleStore.activeKey
   const page: NotificationHistory = await NotificationsService.getHistory(moduleKey, undefined, PAGE_SIZE)
+
   if (moduleKey !== moduleStore.activeKey) {
     return
   }

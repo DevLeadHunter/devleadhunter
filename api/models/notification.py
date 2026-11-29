@@ -26,8 +26,7 @@ class Notification(Base):
         id: Primary key.
         user_id: Owner of the notification.
         category: Domain — email / demo / sale / system / recap, or the key of the product module that raised it.
-        module_key: The product module the notification is filed under, ``websites`` for the core's own: a module's
-            notifications list only its own.
+        module_key: The product module the notification is filed under, ``websites`` for the core's own.
         level: Visual level — info / success / warning / error.
         title: Notification title (emoji + prospect, or a label).
         body: Notification body (the action / detail).

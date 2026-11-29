@@ -172,8 +172,9 @@ Un module ne déclare que son menu (`navGroups`, `home`, `primaryCta`, `settings
   (`notifications.module_key`, `websites` pour celles du cœur) : un événement de module prend le module nommé, sinon
   le module au travail, sinon celui dont la clé est la catégorie ou dont l'étiquette ouvre le texte
   (`notification_tag`) ; une visite de sa page et un SMS prennent leur module ; un email, celui de son journal
-  (`email_logs.module_key`), sans journal (désabonnement, envoi programmé en échec) celui du dernier email envoyé à
-  cette adresse, et son texte porte alors l'étiquette du module, comme un SMS. Ouvrir une notification
+  (`email_logs.module_key`), un envoi programmé en échec celui de son module ou de sa notification, sinon
+  (désabonnement, réponse programmée en échec) celui du dernier email envoyé à cette adresse, et son texte porte
+  alors l'étiquette du module, comme un SMS. Ouvrir une notification
   (depuis la liste ou un push) passe le menu sur son module. Les notifications d'avant la colonne sont rangées par
   leur catégorie ou leur étiquette ; celles des emails restent aux Sites web.
 - **Création de campagne** (volet « Nouvelle campagne ») : les modèles d'email et de SMS proposés sont ceux du
