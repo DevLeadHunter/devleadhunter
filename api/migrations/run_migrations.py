@@ -185,6 +185,7 @@ MIGRATION_MODULES: list[tuple[str, str]] = [
     ("add_notification_email_drafts_column", "migrations.add_notification_email_drafts_column"),
     ("add_scheduled_email_notification_columns", "migrations.add_scheduled_email_notification_columns"),
     ("add_scheduled_email_module_key", "migrations.add_scheduled_email_module_key"),
+    ("add_notification_module_key", "migrations.add_notification_module_key"),
 ]
 
 # Modules of this package that are not migrations and must not be registered.

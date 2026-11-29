@@ -23,9 +23,11 @@ from sqlalchemy.orm import Session
 
 from core.database import SessionLocal
 from core.product_modules.contract import ModuleEmailRefusal, ProductModule
+from core.product_modules.module_at_work import ModuleAtWork
 from core.product_modules.registry import product_module_registry
 from enums.scheduled_email_status import ScheduledEmailStatus
 from models.email_reply import EmailReply
+from models.notification import Notification
 from models.scheduled_email import ScheduledEmail
 from services.email_signatures import render_default_signature_html
 from services.french_date_formatter import FrenchDateFormatter
@@ -448,6 +450,7 @@ class ScheduledEmailService:
                 event_name=_FAILURE_EVENTS.get(row.kind, "email_scheduled_reply_failed"),
                 recipient_email=row.recipient_email,
                 prospect_id=row.prospect_id,
+                module_key=self._module_key_of(db, row),
             )
         except Exception:  # pragma: no cover — a notification never breaks the worker
             logger.warning("[ScheduledEmail] failure notification for %s not sent", row.id)
@@ -472,15 +475,28 @@ class ScheduledEmailService:
         return result
 
     @staticmethod
+    def _module_key_of(db: Session, row: ScheduledEmail) -> str | None:
+        """The module a planned email belongs to: its own, else its notification's; None for the websites module."""
+        if row.module_key is not None or row.notification_id is None:
+            return row.module_key
+        notification: Notification | None = db.get(Notification, row.notification_id)
+        return notification.module_key if notification is not None else None
+
+    @staticmethod
     async def _send_module_email(db: Session, row: ScheduledEmail) -> dict[str, Any]:
         """Send a module's email through its module, which applies its own rules to it."""
         module: ProductModule | None = product_module_registry.get(row.module_key or "")
         if module is None or not product_module_service.is_enabled(db, module.key) or not row.case_key:
             return {"success": False, "error": "Le module de ce mail n’est plus disponible."}
         try:
-            await module.send_scheduled_email(
-                db, user_id=row.user_id, record_key=row.case_key, subject=row.subject or "", body=row.body_text or ""
-            )
+            with ModuleAtWork.during(module.key):
+                await module.send_scheduled_email(
+                    db,
+                    user_id=row.user_id,
+                    record_key=row.case_key,
+                    subject=row.subject or "",
+                    body=row.body_text or "",
+                )
         except ModuleEmailRefusal as refusal:
             return {"success": False, "error": str(refusal)}
         return {"success": True}

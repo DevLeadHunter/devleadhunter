@@ -15,6 +15,7 @@ from sqlalchemy import JSON, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from core.database import Base
+from core.product_modules.contract import WEBSITES_MODULE_KEY
 
 
 class Notification(Base):
@@ -25,6 +26,7 @@ class Notification(Base):
         id: Primary key.
         user_id: Owner of the notification.
         category: Domain — email / demo / sale / system / recap, or the key of the product module that raised it.
+        module_key: The product module the notification is filed under, ``websites`` for the core's own.
         level: Visual level — info / success / warning / error.
         title: Notification title (emoji + prospect, or a label).
         body: Notification body (the action / detail).
@@ -46,6 +48,9 @@ class Notification(Base):
         index=True,
     )
     category: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    module_key: Mapped[str] = mapped_column(
+        String(64), default=WEBSITES_MODULE_KEY, server_default=WEBSITES_MODULE_KEY, nullable=False, index=True
+    )
     level: Mapped[str] = mapped_column(String(16), nullable=False, default="info")
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     body: Mapped[str] = mapped_column(Text, nullable=False, default="")

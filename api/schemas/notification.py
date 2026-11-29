@@ -70,6 +70,7 @@ class NotificationOut(BaseModel):
 
     id: int
     category: str
+    module_key: str
     level: str
     title: str
     body: str

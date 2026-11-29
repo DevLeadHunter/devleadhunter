@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 from core.clock import naive_utc_now
 from core.database import SessionLocal
 from core.product_modules.contract import ProductModule
+from core.product_modules.module_at_work import ModuleAtWork
 from core.product_modules.notification_detail import (
     NotificationActionError,
     NotificationCase,
@@ -197,6 +198,7 @@ class NotificationDetailService:
         return NotificationOut(
             id=row.id,
             category=row.category,
+            module_key=row.module_key,
             level=row.level,
             title=row.title,
             body=row.body,
@@ -381,9 +383,10 @@ class NotificationDetailService:
             return self._schedule_email(
                 db, row, module, case_key, subject=clean_subject, body=clean_body, send_at=send_at
             )
-        sent_label: str = await module.send_notification_email(
-            db, self.stored(row), case_key, subject=clean_subject, body=clean_body
-        )
+        with ModuleAtWork.during(module.key):
+            sent_label: str = await module.send_notification_email(
+                db, self.stored(row), case_key, subject=clean_subject, body=clean_body
+            )
         db.refresh(row)
         self._record_decision(
             db, row, case_key, {"decision": _SENT, "at": naive_utc_now().isoformat(), "label": sent_label}

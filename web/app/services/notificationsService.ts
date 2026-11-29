@@ -41,6 +41,7 @@ export type NotificationLevel = 'info' | 'success' | 'warning' | 'error'
 export type NotificationItem = {
   id: number
   category: string
+  module_key: string
   level: NotificationLevel
   title: string
   body: string
@@ -195,14 +196,17 @@ export class NotificationsService {
   }
 
   /**
-   * Fetch a page of the current user's notification history (newest first).
+   * Fetch a page of the current user's notification history (newest first), one module's only.
    *
+   * @param moduleKey - The module whose notifications are listed (`websites` for the core's own).
    * @param before - Return notifications with an id strictly below this (cursor for "load more").
    * @param limit - Page size (1..50).
-   * @returns The page of notifications and the unread count.
+   * @returns The page of notifications and the module's unread count.
    */
-  static async getHistory(before?: number, limit: number = 20): Promise<NotificationHistory> {
-    return ApiClient.get<NotificationHistory>('/api/v1/notifications/history', { params: { before, limit } })
+  static async getHistory(moduleKey: string, before?: number, limit: number = 20): Promise<NotificationHistory> {
+    return ApiClient.get<NotificationHistory>('/api/v1/notifications/history', {
+      params: { module_key: moduleKey, before, limit },
+    })
   }
 
   /**
@@ -366,11 +370,12 @@ export class NotificationsService {
   }
 
   /**
-   * Mark every unread notification of the current user as read.
+   * Mark every unread notification of one module as read.
    *
+   * @param moduleKey - The module whose notifications are marked (`websites` for the core's own).
    * @returns Nothing.
    */
-  static async markAllRead(): Promise<void> {
-    await ApiClient.post('/api/v1/notifications/read-all', {})
+  static async markAllRead(moduleKey: string): Promise<void> {
+    await ApiClient.post(`/api/v1/notifications/read-all?module_key=${encodeURIComponent(moduleKey)}`, {})
   }
 }

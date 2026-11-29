@@ -73,12 +73,14 @@ import type { Ref } from 'vue'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { NotificationsService } from '~/services/notificationsService'
 import { notificationPresentation } from '~/constants/notificationLevels'
+import { useModuleStore } from '~/stores/moduleStore'
 import { useNotificationStore } from '~/stores/notifications'
 import { formatRelativeTime } from '~/utils/date'
 
 const PAGE_SIZE: number = 20
 
 const notificationStore: ReturnType<typeof useNotificationStore> = useNotificationStore()
+const moduleStore: ReturnType<typeof useModuleStore> = useModuleStore()
 
 const items: Ref<NotificationItem[]> = ref([])
 const unreadCount: Ref<number> = ref(0)
@@ -87,13 +89,19 @@ const hasMore: Ref<boolean> = ref(false)
 let pollTimer: ReturnType<typeof setInterval> | undefined
 
 /**
- * Load the first page of the notification history.
+ * Load the first page of the open module's notification history.
  * @returns Nothing.
  */
 async function load(): Promise<void> {
+  const moduleKey: string = moduleStore.activeKey
   isLoading.value = true
   try {
-    const page: NotificationHistory = await NotificationsService.getHistory(undefined, PAGE_SIZE)
+    const page: NotificationHistory = await NotificationsService.getHistory(moduleKey, undefined, PAGE_SIZE)
+
+    if (moduleKey !== moduleStore.activeKey) {
+      return
+    }
+
     items.value = page.items
     unreadCount.value = page.unread_count
     hasMore.value = page.items.length === PAGE_SIZE
@@ -111,9 +119,15 @@ async function loadMore(): Promise<void> {
   if (!last || isLoading.value) {
     return
   }
+  const moduleKey: string = moduleStore.activeKey
   isLoading.value = true
   try {
-    const page: NotificationHistory = await NotificationsService.getHistory(last.id, PAGE_SIZE)
+    const page: NotificationHistory = await NotificationsService.getHistory(moduleKey, last.id, PAGE_SIZE)
+
+    if (moduleKey !== moduleStore.activeKey) {
+      return
+    }
+
     items.value = [...items.value, ...page.items]
     unreadCount.value = page.unread_count
     hasMore.value = page.items.length === PAGE_SIZE
@@ -137,11 +151,11 @@ async function open(item: NotificationItem): Promise<void> {
 }
 
 /**
- * Mark every notification of the user as read.
+ * Mark every notification of the open module as read.
  * @returns Nothing.
  */
 async function markAllRead(): Promise<void> {
-  await NotificationsService.markAllRead().catch((): void => {})
+  await NotificationsService.markAllRead(moduleStore.activeKey).catch((): void => {})
   items.value = items.value.map((item: NotificationItem): NotificationItem => ({ ...item, read: true }))
   unreadCount.value = 0
 }
@@ -154,7 +168,13 @@ async function refresh(): Promise<void> {
   if (document.visibilityState !== 'visible') {
     return
   }
-  const page: NotificationHistory = await NotificationsService.getHistory(undefined, PAGE_SIZE)
+  const moduleKey: string = moduleStore.activeKey
+  const page: NotificationHistory = await NotificationsService.getHistory(moduleKey, undefined, PAGE_SIZE)
+
+  if (moduleKey !== moduleStore.activeKey) {
+    return
+  }
+
   unreadCount.value = page.unread_count
   const newestId: number = items.value[0]?.id ?? 0
   const fresh: NotificationItem[] = page.items.filter((item: NotificationItem): boolean => item.id > newestId)
@@ -164,6 +184,14 @@ async function refresh(): Promise<void> {
 }
 
 watch(unreadCount, (count: number): void => notificationStore.setUnreadCount(count))
+
+watch(
+  (): string => moduleStore.activeKey,
+  (): void => {
+    items.value = []
+    load().catch((): void => {})
+  },
+)
 
 onMounted((): void => {
   load().catch((): void => {})

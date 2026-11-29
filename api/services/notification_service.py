@@ -17,10 +17,13 @@ from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from core.config import settings
 from core.database import SessionLocal
+from core.product_modules.contract import WEBSITES_MODULE_KEY
+from core.product_modules.module_at_work import ModuleAtWork
 from enums.demo_site_status import DemoSiteStatus
 from enums.sms_message_kind import SmsMessageKind
 from enums.sms_status import SmsStatus
@@ -154,9 +157,10 @@ class NotificationService:
         subject: str | None = None,
         email_log_id: int | None = None,
         open_count: int = 1,
+        module_key: str | None = None,
     ) -> None:
         """
-        Raise a notification for an email lifecycle event.
+        Raise a notification for an email lifecycle event, filed under the module the email belongs to.
 
         A muted event is written to the activity log only: no in-app notification, no push.
 
@@ -167,8 +171,11 @@ class NotificationService:
             recipient_email: Recipient address, used as a name fallback.
             prospect_id: Prospect id, when the email targets a saved prospect.
             subject: Email subject, appended to the body on opens/clicks.
-            email_log_id: EmailLog id, tags the email's events so the push collapses.
+            email_log_id: EmailLog id, tags the email's events so the push collapses; its module files the notification
+                (without it, the module of the owner's last email to that address).
             open_count: Running count of human opens; >1 turns the open into a reopen cue.
+            module_key: The module of an email that has no log yet (a planned email that could not leave); its push
+                says so, like the module's others.
         """
         mapping = _EMAIL_EVENT_NOTIFS.get(event_name)
         if mapping is None:
@@ -198,14 +205,18 @@ class NotificationService:
         )
         if event_name in _MUTED_EMAIL_EVENTS:
             return
+        email_module_key: str = module_key or self._module_key_of_email(
+            db, email_log_id, user_id=user_id, recipient_email=recipient_email
+        )
         await self._dispatch(
             user_id=user_id,
             category="email",
             level=level,
             title=f"{emoji} {prospect_name}",
-            body=body,
+            body=self._tagged_for_module(body, email_module_key),
             url=self._prospect_url(prospect_id),
             tag=tag,
+            module_key=email_module_key,
         )
 
     async def notify_demo_event(
@@ -390,6 +401,7 @@ class NotificationService:
         url: str,
         tag: str | None = None,
         payload: Mapping[str, Any] | None = None,
+        module_key: str | None = None,
     ) -> None:
         """
         Persist and push a notification a product module composed (its wording, its tag, its deep link).
@@ -404,6 +416,8 @@ class NotificationService:
             tag: Optional push tag (collapses same-tag notifications on the device).
             payload: What the notification is about (its site, its missions), which the module reads back to describe
                 it on its page; the sites of its cases are photographed right away.
+            module_key: The module the notification is filed under; left out, the module at work, else the module
+                whose key is the category or whose tag heads the body.
         """
         await self._dispatch(
             user_id=user_id,
@@ -414,6 +428,7 @@ class NotificationService:
             url=url,
             tag=tag,
             payload=dict(payload) if payload else None,
+            module_key=module_key or ModuleAtWork.key() or self._module_key_of_event(category, body),
         )
 
     async def notify_module_page_event(
@@ -482,6 +497,7 @@ class NotificationService:
             title=f"{emoji} {prospect_name}",
             body=self._tagged_for_module(body, module_key),
             url=self._prospect_url(prospect_id),
+            module_key=module_key,
         )
 
     @classmethod
@@ -521,6 +537,42 @@ class NotificationService:
         if module is None or not module.notification_tag:
             return body
         return f"{module.notification_tag} · {body}"
+
+    @staticmethod
+    def _module_key_of_event(category: str, body: str) -> str:
+        """The module a module's event is filed under: the one keyed by its category, else the one whose tag heads it."""
+        from core.product_modules.registry import product_module_registry
+
+        if product_module_registry.get(category) is not None:
+            return category
+        for module in product_module_registry.installed():
+            if module.notification_tag and body.startswith(f"{module.notification_tag} ·"):
+                return module.key
+        return WEBSITES_MODULE_KEY
+
+    @staticmethod
+    def _module_key_of_email(db: Session, email_log_id: int | None, *, user_id: int, recipient_email: str) -> str:
+        """
+        The module an email event is filed under, read from the email's log.
+
+        Args:
+            db: Active database session.
+            email_log_id: The email's log, None when the event names none (an unsubscribe, a planned reply that failed).
+            user_id: The owner of the email.
+            recipient_email: Its recipient, whose last email from the owner stands in for a log not named.
+
+        Returns:
+            The module of the log, else the websites module.
+        """
+        email_log: EmailLog | None = db.get(EmailLog, email_log_id) if email_log_id is not None else None
+        if email_log is None and recipient_email:
+            email_log = db.execute(
+                select(EmailLog)
+                .where(EmailLog.user_id == user_id, func.lower(EmailLog.recipient_email) == recipient_email.lower())
+                .order_by(EmailLog.id.desc())
+                .limit(1)
+            ).scalar_one_or_none()
+        return email_log.module_key if email_log is not None else WEBSITES_MODULE_KEY
 
     async def notify_sms_event(
         self,
@@ -571,6 +623,7 @@ class NotificationService:
             title=f"{emoji} {recipient_name}",
             body=self._tagged_for_module(body, module_key),
             url=url,
+            module_key=module_key,
         )
 
     async def notify_sale(
@@ -894,6 +947,7 @@ class NotificationService:
         url: str,
         tag: str | None = None,
         payload: dict[str, Any] | None = None,
+        module_key: str | None = None,
     ) -> None:
         """
         Persist a notification (guaranteed) then push it to the user's devices (best-effort).
@@ -907,8 +961,11 @@ class NotificationService:
             url: In-app deep link opened on tap.
             tag: Optional push tag (collapses same-tag notifications on the device).
             payload: What a product module's notification is about, for its page.
+            module_key: The product module the notification is filed under, None for the websites module.
         """
-        notification_id = await asyncio.to_thread(self._persist, user_id, category, level, title, body, url, payload)
+        notification_id = await asyncio.to_thread(
+            self._persist, user_id, category, level, title, body, url, payload, module_key or WEBSITES_MODULE_KEY
+        )
         # Tapping the push opens the notification's own page (full content + a link to
         # the resource), not the generic deep link — the resource url stays on the row.
         push_url = f"/dashboard/notifications/{notification_id}" if notification_id else url
@@ -934,6 +991,7 @@ class NotificationService:
         body: str,
         url: str,
         payload: dict[str, Any] | None = None,
+        module_key: str = WEBSITES_MODULE_KEY,
     ) -> int | None:
         """
         Store a notification in the in-app log (own session; never raises).
@@ -946,6 +1004,7 @@ class NotificationService:
             body: Notification body.
             url: Deep link.
             payload: What a product module's notification is about, None for the others.
+            module_key: The product module the notification is filed under.
 
         Returns:
             The created notification id, or ``None`` when persistence failed.
@@ -955,6 +1014,7 @@ class NotificationService:
             notification = Notification(
                 user_id=user_id,
                 category=category,
+                module_key=module_key,
                 level=level,
                 title=title,
                 body=body,

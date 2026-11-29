@@ -85,6 +85,7 @@ import { useToast } from '~/composables/useToast'
 import { notificationPresentation } from '~/constants/notificationLevels'
 import { NotificationsService } from '~/services/notificationsService'
 import { useDrawerStackStore } from '~/stores/drawerStack'
+import { useModuleStore } from '~/stores/moduleStore'
 import { parseApiDate } from '~/utils/date'
 
 definePageMeta({
@@ -99,6 +100,7 @@ const route: ReturnType<typeof useRoute> = useRoute()
 const router: ReturnType<typeof useRouter> = useRouter()
 const toast: UseToastReturn = useToast()
 const drawerStack: ReturnType<typeof useDrawerStackStore> = useDrawerStackStore()
+const moduleStore: ReturnType<typeof useModuleStore> = useModuleStore()
 
 const detail: Ref<NotificationDetail | null> = ref(null)
 const isLoading: Ref<boolean> = ref(true)
@@ -212,6 +214,13 @@ async function loadDetail(): Promise<void> {
   scheduleScreenshotPolling()
 }
 
+/** Open the menu of the module the notification is filed under, so the menu matches the page (from a push too). */
+function showModuleOfNotification(): void {
+  if (detail.value !== null) {
+    moduleStore.setModule(detail.value.notification.module_key)
+  }
+}
+
 /**
  * Open the preview of the email a case offers, written by the AI.
  * @param notificationCase - The case.
@@ -275,6 +284,7 @@ watch(
 onMounted(async (): Promise<void> => {
   await loadDetail()
   isLoading.value = false
+  showModuleOfNotification()
   if (detail.value !== null && !detail.value.notification.read) {
     await NotificationsService.markRead(notificationId.value).catch((): void => {})
   }

@@ -37,6 +37,7 @@ from schemas.notification import (
 from services import push_service
 from services.auth_service import get_current_user
 from services.notification_detail_service import NotificationEmailDraftEvent, notification_detail_service
+from services.notification_history_service import notification_history_service
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
 
@@ -182,6 +183,7 @@ async def history(
     db: Session = Depends(get_db),
     limit: int = 20,
     before: int | None = None,
+    module_key: str | None = None,
 ) -> Any:
     """
     Return a page of the current user's notification history (newest first).
@@ -191,19 +193,12 @@ async def history(
         db: Database session.
         limit: Page size (clamped to 1..50).
         before: Return notifications with an id strictly below this (cursor for "load more").
+        module_key: Keep the notifications filed under this module (``websites`` for the core's own); left out, all.
 
     Returns:
-        The page of notifications and the current unread count.
+        The page of notifications and the unread count, within the same module.
     """
-    query = db.query(Notification).filter(Notification.user_id == current_user.id)
-    if before:
-        query = query.filter(Notification.id < before)
-    rows = query.order_by(Notification.id.desc()).limit(min(max(limit, 1), 50)).all()
-    unread_count = (
-        db.query(Notification).filter(Notification.user_id == current_user.id, Notification.read_at.is_(None)).count()
-    )
-    items: list[NotificationOut] = [notification_detail_service.notification_out(row) for row in rows]
-    return NotificationListResponse(items=items, unread_count=unread_count)
+    return notification_history_service.page(db, current_user.id, module_key=module_key, before=before, limit=limit)
 
 
 @router.get("/email-send-time", response_model=NotificationEmailSendTimeResponse)
@@ -455,6 +450,7 @@ async def cancel_scheduled_case_email(
 async def mark_all_read(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
+    module_key: str | None = None,
 ) -> None:
     """
     Mark every unread notification of the current user as read.
@@ -462,13 +458,9 @@ async def mark_all_read(
     Args:
         current_user: The authenticated user.
         db: Database session.
+        module_key: Mark only the notifications filed under this module; left out, all of them.
     """
-    now = datetime.now(UTC).replace(tzinfo=None)
-    db.query(Notification).filter(
-        Notification.user_id == current_user.id,
-        Notification.read_at.is_(None),
-    ).update({Notification.read_at: now})
-    db.commit()
+    notification_history_service.mark_all_read(db, current_user.id, module_key=module_key)
 
 
 @router.patch("/{notification_id}/read", status_code=status.HTTP_204_NO_CONTENT)
