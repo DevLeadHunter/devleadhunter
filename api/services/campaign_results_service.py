@@ -180,14 +180,14 @@ class CampaignResultsService:
         Returns:
             One benchmark per campaign, most recently started first.
         """
-        benchmarks: CampaignBenchmarksResponse = await self._every_benchmark(db, user_id)
+        benchmarks: CampaignBenchmarksResponse = await self._build_every_benchmark(db, user_id)
         if campaign_ids is None:
             return benchmarks
         return CampaignBenchmarksResponse(
             campaigns=[benchmark for benchmark in benchmarks.campaigns if benchmark.campaign_id in campaign_ids]
         )
 
-    async def _every_benchmark(self, db: Session, user_id: int) -> CampaignBenchmarksResponse:
+    async def _build_every_benchmark(self, db: Session, user_id: int) -> CampaignBenchmarksResponse:
         """The stage counts of every campaign of the user that sent a first message, cached ten minutes."""
         cached = self._fresh_benchmarks(user_id)
         if cached is not None:

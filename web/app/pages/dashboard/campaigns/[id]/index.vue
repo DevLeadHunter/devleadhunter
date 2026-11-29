@@ -922,6 +922,7 @@ definePageMeta({ layout: 'dashboard', middleware: 'auth' })
 const router: ReturnType<typeof useRouter> = useRouter()
 const route: ReturnType<typeof useRoute> = useRoute()
 const toast: UseToastReturn = useToast()
+const moduleStore: ReturnType<typeof useModuleStore> = useModuleStore()
 const { user }: UseAuthReturn = useAuth()
 
 const TABS: CampaignDetailTab[] = [
@@ -1050,8 +1051,6 @@ const defaultFollowUpDelayDays: ComputedRef<number> = computed(
 /** Persistent drawer stack (prospect detail lives in the layout). */
 const drawerStack: ReturnType<typeof useDrawerStackStore> = useDrawerStackStore()
 
-const moduleStore: ReturnType<typeof useModuleStore> = useModuleStore()
-
 const campaignId: ComputedRef<number> = computed((): number => Number(route.params.id))
 
 /** True for an SMS-channel campaign — swaps the email-only UI (template/A-B/video/follow-ups/stats) for SMS. */
@@ -1067,10 +1066,7 @@ const smsReady: ComputedRef<boolean> = computed(
   (): boolean => !!smsConfig.value?.sender && !!smsConfig.value?.provider_ready,
 )
 
-/**
- * The module the campaign's emails sell for, read from its first template, else the module the campaign is filed
- * under (the one it was created from, before any template); null while it is not known.
- */
+/** The module the campaign's emails sell for: its first template's, else the campaign's; null while it is not known. */
 const campaignEmailModuleKey: ComputedRef<string | null> = computed(
   (): string | null =>
     templates.value.find((template: TemplateOption): boolean => template.id === campaign.value?.template_id)?.module ??
@@ -1414,14 +1410,6 @@ async function onChangeSmsTemplate(key: string): Promise<void> {
 }
 
 /**
- * Open the menu of the module the campaign belongs to, so the menu, the back link and the forecast match the page.
- * @param detail - The campaign shown.
- */
-function showModuleOfCampaign(detail: CampaignDetailResponse): void {
-  moduleStore.setModule(detail.module_key)
-}
-
-/**
  * Load campaign, stats, queue, prospects and templates in parallel.
  */
 async function loadAll(): Promise<void> {
@@ -1441,7 +1429,7 @@ async function loadAll(): Promise<void> {
       ApiClient.get<TemplateOption[]>('/api/v1/email-templates').catch((): TemplateOption[] => []),
     ])
     campaign.value = c
-    showModuleOfCampaign(c)
+    moduleStore.setModule(c.module_key)
     stats.value = s
     queueData.value = q
     allProspects.value = prospects
@@ -1478,13 +1466,15 @@ async function reloadTemplates(): Promise<void> {
 }
 
 /**
- * Load the campaign's results and the other campaigns of its module they are compared with; a failed refresh keeps the
- * last ones.
+ * Load the campaign's results and its module's campaigns to compare; a failed refresh keeps the last ones.
  * @returns A promise resolved once both are loaded or have failed.
  */
 async function loadResults(): Promise<void> {
   const moduleKey: string | undefined = campaign.value?.module_key
-  if (moduleKey === undefined) return
+
+  if (moduleKey === undefined) {
+    return
+  }
   isLoadingResults.value = true
   try {
     const [results, benchmarks]: [CampaignResultsResponse | null, CampaignBenchmarksResponse | null] =

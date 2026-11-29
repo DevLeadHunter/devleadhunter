@@ -65,6 +65,8 @@ class _ReceptionistOffer(CampaignOffer):
 
 
 class _ReceptionistModule(ProductModule):
+    """The receptionist product module, on by default."""
+
     key: ClassVar[str] = _MODULE_KEY
     label: ClassVar[str] = "Réceptionniste IA"
     enabled_by_default: ClassVar[bool] = True
@@ -275,8 +277,9 @@ def test_a_module_forecasts_its_own_sends_and_the_websites_module_the_automated_
 
 
 def _create(db: Session, name: str, module_key: str) -> dict[str, Any]:
-    # SQLite keeps the status as written and reads it back by the enum's name: the lowercase default only reads on MySQL.
-    response = _client(db).post("/campaigns", json={"name": name, "module_key": module_key, "status": "DRAFT"})
+    response = _client(db).post(
+        "/campaigns", json={"name": name, "module_key": module_key, "status": CampaignStatus.DRAFT.name}
+    )
     assert response.status_code == 201
     return response.json()
 

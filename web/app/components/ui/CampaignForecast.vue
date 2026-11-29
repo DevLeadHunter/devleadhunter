@@ -671,8 +671,7 @@ function displayHost(link: string): string {
 }
 
 /**
- * Fetch the open module's forecast for the currently viewed week; an answer that comes back once another module is
- * open is dropped.
+ * Fetch the open module's forecast for the currently viewed week.
  * @returns A promise resolved once the items are loaded (or the error surfaced).
  */
 async function load(): Promise<void> {
@@ -1022,7 +1021,7 @@ watch(
   (): string => moduleStore.activeKey,
   (): void => {
     items.value = []
-    void load()
+    load()
   },
 )
 

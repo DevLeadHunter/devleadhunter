@@ -79,8 +79,7 @@ class Campaign(Base):
     # Product-managed campaigns: "sms_auto_relance" is the per-user always-alive campaign gathering
     # every planned J+30 SMS relance (prospects and queue feed themselves). NULL = operator campaign.
     system_kind: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
-    # The product module open in the dashboard when the campaign was created. The campaign's module is read from its
-    # messages (services/campaign_module_service.py); this only files a campaign none of whose messages is chosen yet.
+    # Files a campaign only while none of its messages is chosen: see services/campaign_module_service.py.
     created_from_module_key: Mapped[str] = mapped_column(
         String(64), default=WEBSITES_MODULE_KEY, server_default=WEBSITES_MODULE_KEY, nullable=False
     )

@@ -40,7 +40,7 @@ def run_migration(target_engine: Engine = engine) -> None:
         conn.commit()
     with Session(target_engine) as db:
         campaigns: list[Campaign] = list(db.execute(select(Campaign)).scalars())
-        module_keys: dict[int, str] = campaign_module_service.module_keys_of(db, campaigns)
+        module_keys: dict[int, str] = campaign_module_service.resolve_module_keys(db, campaigns)
         for campaign in campaigns:
             campaign.created_from_module_key = module_keys[campaign.id]
         db.commit()

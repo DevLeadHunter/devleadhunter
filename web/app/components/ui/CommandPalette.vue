@@ -110,10 +110,8 @@ const resultsContainer: Ref<HTMLDivElement | null> = ref(null)
 /** Cached data sources: the prospects loaded on first open, the open module's campaigns on first open in it. */
 const prospects: Ref<Prospect[]> = ref([])
 const campaigns: Ref<CampaignResponse[]> = ref([])
-const hasLoadedProspects: Ref<boolean> = ref(false)
-
-/** The module whose campaigns the palette holds; null until they are loaded. */
-const campaignsModuleKey: Ref<string | null> = ref(null)
+let hasLoadedProspects: boolean = false
+let loadedCampaignsModuleKey: string | null = null
 
 const modulePages: ComputedRef<CommandPalettePage[]> = computed((): CommandPalettePage[] => {
   const menuPages: CommandPalettePage[] = navGroups.value.flatMap(
@@ -369,26 +367,32 @@ async function loadSources(): Promise<void> {
  * @returns Resolves when the fetch settled.
  */
 async function loadProspects(): Promise<void> {
-  if (hasLoadedProspects.value) return
-  hasLoadedProspects.value = true
+  if (hasLoadedProspects) {
+    return
+  }
+  hasLoadedProspects = true
   prospects.value = await ProspectsService.listProspects().catch((): Prospect[] => [])
 }
 
 /**
- * Load the open module's campaigns once, errors ignored; an answer that comes back once another module is open is
- * dropped.
+ * Load the open module's campaigns once per module, errors ignored.
  * @returns Resolves when the fetch settled.
  */
 async function loadCampaigns(): Promise<void> {
   const moduleKey: string = moduleStore.activeKey
-  if (campaignsModuleKey.value === moduleKey) return
-  campaignsModuleKey.value = moduleKey
+
+  if (loadedCampaignsModuleKey === moduleKey) {
+    return
+  }
+  loadedCampaignsModuleKey = moduleKey
   const moduleCampaigns: CampaignResponse[] = await CampaignService.list({ limit: 200, moduleKey }).then(
     (response: CampaignListResponse): CampaignResponse[] => response.campaigns,
     (): CampaignResponse[] => [],
   )
 
-  if (moduleKey !== moduleStore.activeKey) return
+  if (moduleKey !== moduleStore.activeKey) {
+    return
+  }
 
   campaigns.value = moduleCampaigns
 }
@@ -455,13 +459,15 @@ watch(query, (): void => {
   activeIndex.value = 0
 })
 
-// The campaigns searched are the open module's: those of the module left are forgotten.
 watch(
   (): string => moduleStore.activeKey,
   (): void => {
     campaigns.value = []
-    campaignsModuleKey.value = null
-    if (isOpen.value) void loadCampaigns()
+    loadedCampaignsModuleKey = null
+
+    if (isOpen.value) {
+      loadCampaigns()
+    }
   },
 )
 

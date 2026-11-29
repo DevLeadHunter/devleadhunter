@@ -281,7 +281,6 @@ export const useCampaignsStore = defineStore('campaigns', () => {
     return campaigns.value.find((campaign: CampaignResponse) => campaign.id === id)
   }
 
-  // The list is the open module's: the campaigns of the module left are forgotten, never shown in the next one.
   watch(
     (): string => moduleStore.activeKey,
     (): void => {

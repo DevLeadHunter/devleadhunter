@@ -72,7 +72,6 @@ export type CampaignResponse = {
   sms_template_key?: string | null
   /** "sms_auto_relance" marks the product-managed J+30 campaign; null = operator campaign. */
   system_kind?: string | null
-  /** Product module the campaign belongs to: the one its messages sell, else the one it was created from. */
   module_key: string
   send_delay_minutes: number
   follow_up_delay_days: number
@@ -110,7 +109,6 @@ export type CampaignListResponse = {
   upcoming_sends_7d?: number
 }
 
-/** Which campaigns a list request returns: a page of them, of one status, of one module. */
 export type CampaignListQuery = {
   skip?: number
   limit?: number
@@ -146,7 +144,6 @@ export type CampaignCreatePayload = {
   sms_template_key?: string
   send_delay_minutes?: number
   max_emails_per_day?: number | null
-  /** Module open in the dashboard: files the campaign there until one of its messages is chosen. */
   module_key?: string
 }
 
@@ -270,8 +267,13 @@ export class CampaignService {
       skip: String(query.skip ?? 0),
       limit: String(query.limit ?? 100),
     })
-    if (query.status) params.append('status', query.status)
-    if (query.moduleKey) params.append('module_key', query.moduleKey)
+
+    if (query.status) {
+      params.append('status', query.status)
+    }
+    if (query.moduleKey) {
+      params.append('module_key', query.moduleKey)
+    }
     return ApiClient.get<CampaignListResponse>(`/api/v1/campaigns?${params.toString()}`)
   }
 

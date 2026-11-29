@@ -173,8 +173,7 @@ const canSubmit: ComputedRef<boolean> = computed((): boolean => {
 })
 
 /**
- * Load the open module's campaigns to populate the existing-campaign select; an answer that comes back once another
- * module is open is dropped.
+ * Load the open module's campaigns to populate the existing-campaign select.
  */
 async function loadCampaigns(): Promise<void> {
   const moduleKey: string = moduleStore.activeKey

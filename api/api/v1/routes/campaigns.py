@@ -136,7 +136,7 @@ def _detail_response(
         channel=campaign.channel,
         sms_template_key=campaign.sms_template_key,
         system_kind=campaign.system_kind,
-        module_key=campaign_module_service.module_key_of(db, campaign),
+        module_key=campaign_module_service.resolve_module_key(db, campaign),
         template_id=campaign.template_id,
         ab_template_id_b=campaign.ab_template_id_b,
         send_delay_minutes=campaign.send_delay_minutes,
@@ -291,13 +291,13 @@ async def list_campaigns(
     db: Session = Depends(get_db),
 ):
     """List the current user's campaigns, those of one module when it is named, with their pending sends of the week."""
-    module_campaign_ids: set[int] | None = campaign_module_service.campaign_ids_scoped_to(
+    module_campaign_ids: set[int] | None = campaign_module_service.build_campaign_id_filter(
         db, current_user.id, module_key
     )
     campaigns, total = campaign_service.list_campaigns(
         db, current_user.id, skip, limit, status, campaign_ids=module_campaign_ids
     )
-    module_keys: dict[int, str] = campaign_module_service.module_keys_of(db, campaigns)
+    module_keys: dict[int, str] = campaign_module_service.resolve_module_keys(db, campaigns)
     queue_service = CampaignQueueService(db)
     next_send_at_by_campaign = queue_service.next_send_at_by_campaign([c.id for c in campaigns])
     send_window_by_campaign = queue_service.send_window_by_campaign([c.id for c in campaigns])
@@ -372,8 +372,8 @@ async def get_campaign_forecast(
         current_user.id,
         window_start,
         days,
-        campaign_ids=campaign_module_service.campaign_ids_scoped_to(db, current_user.id, module_key),
-        includes_automated_sms=campaign_module_service.shows_automated_sms(module_key),
+        campaign_ids=campaign_module_service.build_campaign_id_filter(db, current_user.id, module_key),
+        should_include_automated_sms=campaign_module_service.should_include_automated_sms(module_key),
     )
     return CampaignForecastResponse(
         items=items,
@@ -395,7 +395,7 @@ async def get_prospect_campaign_memberships(
     memberships = campaign_service.get_prospect_campaign_memberships(
         db,
         current_user.id,
-        campaign_ids=campaign_module_service.campaign_ids_scoped_to(db, current_user.id, module_key),
+        campaign_ids=campaign_module_service.build_campaign_id_filter(db, current_user.id, module_key),
     )
     return {"memberships": memberships}
 
@@ -1171,7 +1171,7 @@ async def get_campaign_benchmarks(
     return await campaign_results_service.build_benchmarks(
         db,
         current_user.id,
-        campaign_ids=campaign_module_service.campaign_ids_scoped_to(db, current_user.id, module_key),
+        campaign_ids=campaign_module_service.build_campaign_id_filter(db, current_user.id, module_key),
     )
 
 

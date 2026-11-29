@@ -2214,7 +2214,7 @@ class CampaignQueueService:
         days: int,
         *,
         campaign_ids: Collection[int] | None = None,
-        includes_automated_sms: bool = True,
+        should_include_automated_sms: bool = True,
     ) -> list[dict[str, object]]:
         """
         Build the week-ahead send forecast across all of a user's campaigns.
@@ -2230,7 +2230,7 @@ class CampaignQueueService:
             start:   Window start (naive UTC).
             days:    Window width in days.
             campaign_ids: Forecast only the sends of these campaigns (a module's); None forecasts every campaign's.
-            includes_automated_sms: Whether the planned automated SMS (J+30 relance, cold SMS) join the forecast.
+            should_include_automated_sms: Whether the planned automated SMS (J+30 relance, cold SMS) join the forecast.
 
         Returns:
             Forecast rows ordered by ``scheduled_at``, one dict per queue item.
@@ -2295,7 +2295,7 @@ class CampaignQueueService:
                 }
             )
 
-        if not includes_automated_sms:
+        if not should_include_automated_sms:
             return forecast
 
         # The opt-in SMS automations (relance J+30 + cold) have no queue rows — project them into the same forecast.

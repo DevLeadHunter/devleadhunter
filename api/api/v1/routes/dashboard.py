@@ -84,7 +84,7 @@ async def dashboard_stats(
         select(Campaign.id).where(
             Campaign.user_id == uid,
             Campaign.status == CampaignStatus.ACTIVE.value,
-            Campaign.id.in_(campaign_module_service.campaign_ids_of_module(db, uid, WEBSITES_MODULE_KEY)),
+            Campaign.id.in_(campaign_module_service.find_campaign_ids_of_module(db, uid, WEBSITES_MODULE_KEY)),
         ),
     )
 

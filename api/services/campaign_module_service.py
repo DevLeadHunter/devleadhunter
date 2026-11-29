@@ -1,5 +1,5 @@
 """
-The product module each campaign belongs to, so that a module's campaign screens show its campaigns alone.
+The product module each campaign belongs to.
 
 A campaign's messages decide, read as the campaign engine reads them for the cross-module lock: the module whose offer
 its email templates sell, or its first SMS's. A template's module follows its variables, so the campaign's is read anew
@@ -23,9 +23,9 @@ from services.sms_auto_campaign_service import SMS_AUTO_RELANCE_KIND
 
 
 class CampaignModuleService:
-    """Files each campaign under its product module, as the campaign list, the forecast and the pickers read it."""
+    """Files each campaign under its product module."""
 
-    def module_key_of(self, db: Session, campaign: Campaign) -> str:
+    def resolve_module_key(self, db: Session, campaign: Campaign) -> str:
         """
         The product module a campaign belongs to.
 
@@ -43,11 +43,11 @@ class CampaignModuleService:
             if not campaign.sms_template_key:
                 return campaign.created_from_module_key
             return CampaignQueueService.sms_template_module(find_sms_template(campaign.sms_template_key))
-        if not self._email_template_ids(campaign):
+        if not self._collect_email_template_ids(campaign):
             return campaign.created_from_module_key
         return CampaignQueueService(db).email_campaign_module_key(campaign)
 
-    def module_keys_of(self, db: Session, campaigns: Sequence[Campaign]) -> dict[int, str]:
+    def resolve_module_keys(self, db: Session, campaigns: Sequence[Campaign]) -> dict[int, str]:
         """
         The product module of each campaign, the email templates they send read in one query.
 
@@ -58,13 +58,10 @@ class CampaignModuleService:
         Returns:
             The module key by campaign id.
         """
-        # Held until the modules are read: the session keeps rows by weak reference, and would read each template again.
-        email_templates: list[EmailTemplate] = self._load_email_templates(db, campaigns)
-        module_keys: dict[int, str] = {campaign.id: self.module_key_of(db, campaign) for campaign in campaigns}
-        del email_templates
-        return module_keys
+        preloaded_email_templates: list[EmailTemplate] = self._load_email_templates(db, campaigns)
+        return {campaign.id: self.resolve_module_key(db, campaign) for campaign in campaigns}
 
-    def campaign_ids_of_module(self, db: Session, user_id: int, module_key: str) -> set[int]:
+    def find_campaign_ids_of_module(self, db: Session, user_id: int, module_key: str) -> set[int]:
         """
         The ids of the user's campaigns that belong to a module.
 
@@ -81,32 +78,32 @@ class CampaignModuleService:
                 select(Campaign).options(selectinload(Campaign.follow_ups)).where(Campaign.user_id == user_id)
             ).scalars()
         )
-        module_keys: dict[int, str] = self.module_keys_of(db, campaigns)
+        module_keys: dict[int, str] = self.resolve_module_keys(db, campaigns)
         return {campaign_id for campaign_id, campaign_module in module_keys.items() if campaign_module == module_key}
 
-    def campaign_ids_scoped_to(self, db: Session, user_id: int, module_key: str | None) -> set[int] | None:
+    def build_campaign_id_filter(self, db: Session, user_id: int, module_key: str | None) -> set[int] | None:
         """
-        The ids of the campaigns a request is scoped to.
+        The campaign ids a query keeps for a module.
 
         Args:
             db: Active database session.
             user_id: Owner of the campaigns.
-            module_key: The module open in the dashboard; None when the request names none.
+            module_key: The module the request names, or None.
 
         Returns:
-            The ids of the module's campaigns, or None when no module is named: every campaign is in scope.
+            The ids of the module's campaigns, or None when no module is named: every campaign is kept.
         """
         if module_key is None:
             return None
-        return self.campaign_ids_of_module(db, user_id, module_key)
+        return self.find_campaign_ids_of_module(db, user_id, module_key)
 
     @staticmethod
-    def shows_automated_sms(module_key: str | None) -> bool:
+    def should_include_automated_sms(module_key: str | None) -> bool:
         """
-        Whether a module's forecast shows the automated SMS: the J+30 relance and the cold SMS sell the demo site.
+        Whether a module's forecast holds the automated SMS: the J+30 relance and the cold SMS sell the demo site.
 
         Args:
-            module_key: The module open in the dashboard; None when the caller names none.
+            module_key: The module the request names, or None.
 
         Returns:
             True for the websites module, and when no module is named.
@@ -114,7 +111,7 @@ class CampaignModuleService:
         return module_key is None or module_key == WEBSITES_MODULE_KEY
 
     @staticmethod
-    def _email_template_ids(campaign: Campaign) -> set[int]:
+    def _collect_email_template_ids(campaign: Campaign) -> set[int]:
         """The email templates a campaign sends: its first email's variants, its relances and its legacy relance."""
         candidate_ids: list[int | None] = [
             campaign.template_id,
@@ -127,7 +124,7 @@ class CampaignModuleService:
     def _load_email_templates(self, db: Session, campaigns: Sequence[Campaign]) -> list[EmailTemplate]:
         """The email templates the campaigns send, read in one query."""
         template_ids: set[int] = {
-            template_id for campaign in campaigns for template_id in self._email_template_ids(campaign)
+            template_id for campaign in campaigns for template_id in self._collect_email_template_ids(campaign)
         }
         if not template_ids:
             return []

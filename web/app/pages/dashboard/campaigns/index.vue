@@ -954,6 +954,7 @@ async function loadStats(): Promise<void> {
       }),
     ),
   )
+
   if (moduleKey !== moduleStore.activeKey) {
     return
   }
@@ -1082,11 +1083,10 @@ watch(
   },
 )
 
-// Chaque module a ses campagnes : un autre module ouvert recharge la liste.
 watch(
   (): string => moduleStore.activeKey,
   (): void => {
-    void reload()
+    reload()
   },
 )
 
