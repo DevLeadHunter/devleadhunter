@@ -404,7 +404,7 @@
               </label>
               <UiTemplateSelect
                 v-model="settingsForm.template_id"
-                :templates="templates"
+                :templates="campaignEmailTemplates"
                 allow-create
                 @create="openCreate((id) => (settingsForm.template_id = id))"
                 @preview="openPreview"
@@ -416,7 +416,7 @@
               </label>
               <UiTemplateSelect
                 v-model="settingsForm.ab_template_id_b"
-                :templates="templates"
+                :templates="campaignEmailTemplates"
                 allow-create
                 @create="openCreate((id) => (settingsForm.ab_template_id_b = id))"
                 @preview="openPreview"
@@ -496,7 +496,7 @@
                 </div>
                 <UiTemplateSelect
                   v-model="fu.template_id"
-                  :templates="templates"
+                  :templates="campaignEmailTemplates"
                   allow-create
                   @create="openCreate((id) => (fu.template_id = id))"
                   @preview="openPreview"
@@ -1064,9 +1064,45 @@ const smsReady: ComputedRef<boolean> = computed(
   (): boolean => !!smsConfig.value?.sender && !!smsConfig.value?.provider_ready,
 )
 
+/** The module the campaign's emails sell for, read from its first template; null while it is not known. */
+const campaignEmailModuleKey: ComputedRef<string | null> = computed(
+  (): string | null =>
+    templates.value.find((template: TemplateOption): boolean => template.id === campaign.value?.template_id)?.module ??
+    null,
+)
+
+/** The email templates the pickers offer: the campaign module's, plus the ones the campaign already uses. */
+const campaignEmailTemplates: ComputedRef<TemplateOption[]> = computed((): TemplateOption[] => {
+  const moduleKey: string | null = campaignEmailModuleKey.value
+
+  if (moduleKey === null) {
+    return templates.value
+  }
+
+  const usedTemplateIds: number[] = [
+    settingsForm.value.template_id,
+    settingsForm.value.ab_template_id_b,
+    ...settingsForm.value.follow_ups.map((followUp: { template_id: number }): number => followUp.template_id),
+  ]
+  return templates.value.filter(
+    (template: TemplateOption): boolean => template.module === moduleKey || usedTemplateIds.includes(template.id),
+  )
+})
+
+/** The SMS templates the picker offers: those of the module of the template the campaign sends. */
+const campaignSmsTemplates: ComputedRef<SmsTemplate[]> = computed((): SmsTemplate[] => {
+  const sentTemplate: SmsTemplate | null = smsTemplate.value
+
+  if (sentTemplate === null) {
+    return smsTemplates.value
+  }
+
+  return smsTemplates.value.filter((template: SmsTemplate): boolean => template.module === sentTemplate.module)
+})
+
 /** Options for the SMS template picker (first-contact library). */
 const smsTemplateOptions: ComputedRef<SelectFieldOption<string>[]> = computed((): SelectFieldOption<string>[] =>
-  smsTemplates.value.map(
+  campaignSmsTemplates.value.map(
     (template: SmsTemplate): SelectFieldOption<string> => ({
       value: template.key,
       label: template.name,
