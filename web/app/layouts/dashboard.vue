@@ -153,7 +153,7 @@ const desktopVideoRelayStore: ReturnType<typeof useDesktopVideoRelayStore> = use
 
 const desktopJobRelayStore: ReturnType<typeof useDesktopJobRelayStore> = useDesktopJobRelayStore()
 
-/** Background watcher toasting automatisation completions across every dashboard page. */
+/** Background watcher toasting automatisation completions across every page of a module that has them. */
 const automationNotifier: UseAutomationCompletionNotifierReturn = useAutomationCompletionNotifier()
 
 // Authenticated app shell — never index dashboard pages (thin content behind auth).

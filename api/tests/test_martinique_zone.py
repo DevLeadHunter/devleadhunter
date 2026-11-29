@@ -97,6 +97,7 @@ def test_the_martinique_zone_lists_its_prospects_and_the_mainland_zone_leaves_th
                 scope="me",
                 member_id=None,
                 categories=None,
+                module_key=None,
                 limit=300,
                 current_user=owner,
                 db=db,

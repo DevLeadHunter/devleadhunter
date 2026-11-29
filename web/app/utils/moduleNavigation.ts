@@ -26,6 +26,18 @@ export class ModuleNavigation {
   }
 
   /**
+   * Whether a module's menu links to a page.
+   * @param module - The module.
+   * @param pagePath - The page's path.
+   * @returns True when one of the menu's links opens that page.
+   */
+  static hasMenuLinkTo(module: DlhModule, pagePath: string): boolean {
+    return module.navGroups.some((group: UiSidebarGroup): boolean =>
+      group.links.some((link: UiSidebarLink): boolean => link.to === pagePath),
+    )
+  }
+
+  /**
    * The one path of a menu that the current page lights up: the longest match, so a sub-page never lights its parent.
    * @param currentPath - The current route's path.
    * @param menuPaths - Every path of the menu.

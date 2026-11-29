@@ -177,7 +177,7 @@ Un module ne déclare que son menu (`navGroups`, `home`, `primaryCta`, `settings
   d'origine, un email écrit à la main celui du module ouvert dans le dashboard. Un SMS prend le module de son
   modèle ; écrit à la main, celui dont il porte les liens (`owns_sms_message`), sinon celui du module ouvert. Le
   reste va aux Sites web. Un message laissé sur un site démo n'apparaît dans les réponses à traiter que dans les
-  Sites web.
+  Sites web. Hors Sites web, le bouton des réglages de « Suivi des SMS » s'appelle « Expéditeur SMS ».
 - **Notifications** : la liste (page « Notifications » et historique des paramètres), son « Tout marquer lu » et le
   compteur de la barre du bas sont ceux du module ouvert (`?module_key=` sur `/notifications/history` et
   `/notifications/read-all`). Chaque notification est rangée sous un module à sa création
@@ -206,6 +206,11 @@ Un module ne déclare que son menu (`navGroups`, `home`, `primaryCta`, `settings
   démo et « Comportement démo » sont réservés aux Sites web.
 - **« Mes prospects »** : « Générer les sites » dans la barre de sélection n'apparaît que dans les Sites web
   (`canBulkGenerateSites` des options de liste, faux quand un module ne le dit pas).
+- **Carte de prospection** : la carte compte tous les prospects, communs aux modules ; le volet d'une zone ne compte
+  que les emails du module ouvert (`?module_key=` sur `/dashboard/coverage/prospects`), et « Démo » et « Vendu » ne
+  s'y voient que dans les Sites web.
+- **Messages en bas d'écran** : « Lead à valider » (recherche de prospects) ne s'affiche que dans un module dont le
+  menu a « Mes prospects », et la fin d'une automatisation que dans un module dont le menu a « Automatisations ».
 - **Palette Ctrl+K** : les pages listées sont celles du module ouvert (son menu, son bouton principal, ses réglages,
   puis les pages de « Paramètres » qu'il voit). Une action ou une recherche liée à une page (« Créer un site »,
   « Nouvelle campagne », recherche de prospects ou de campagnes) n'apparaît que si le module a cette page.

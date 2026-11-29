@@ -11,7 +11,7 @@
           class="app-btn-secondary h-11 px-4 text-sm whitespace-nowrap @2xl:pointer-fine:h-9 @2xl:pointer-fine:text-xs"
         >
           <UIcon name="i-lucide-settings-2" class="h-3.5 w-3.5" />
-          Relance & expéditeur
+          {{ smsSettingsLinkLabel }}
         </NuxtLink>
         <button
           :disabled="isLoading"
@@ -86,9 +86,7 @@
     <div v-else-if="messages.length === 0" class="card px-6 py-12 text-center">
       <LandingAsterisk class="text-4xl text-[var(--app-accent)]" />
       <h3 class="font-display mt-5 text-2xl font-semibold text-[var(--app-ink)]">Aucun SMS envoyé</h3>
-      <p class="text-muted mt-2 text-sm">
-        Envoyez un SMS manuel, ou relancez vos prospects sans réponse depuis les réglages.
-      </p>
+      <p class="text-muted mt-2 text-sm">{{ noSmsSentDescription }}</p>
       <button class="app-btn-primary mx-auto mt-5" @click="drawerStack.push({ kind: 'send-sms', prospect: null })">
         <UIcon name="i-lucide-send" class="h-3.5 w-3.5" />
         Envoyer un SMS
@@ -159,6 +157,7 @@ import type { SmsCredit, SmsMessage, SmsMessagesResponse, SmsStats } from '~/ser
 import { SmsService } from '~/services/smsService'
 import { ProspectsService } from '~/services/prospectsService'
 import { useToast } from '~/composables/useToast'
+import { SMS_SETTINGS_PAGE_LABEL_OUTSIDE_WEBSITES_MODULE } from '~/constants/settingsNav'
 import { SMS_STATUS_BADGE_CLASS, SMS_STATUS_LABELS, smsStatusDetailLabel } from '~/constants/smsStatus'
 import { formatEuros } from '~/utils/currency'
 import { formatCompactDateTime } from '~/utils/date'
@@ -201,6 +200,20 @@ const creditLabel: ComputedRef<string> = computed((): string => {
   const value: number | null | undefined = credit.value?.credits
   return formatEuros(typeof value === 'number' ? Math.round(value * 100) : null)
 })
+
+const isSettingsPageLimitedToSenderName: ComputedRef<boolean> = computed((): boolean =>
+  moduleStore.isSmsPageLimitedToSenderName(moduleStore.activeKey),
+)
+
+const smsSettingsLinkLabel: ComputedRef<string> = computed((): string =>
+  isSettingsPageLimitedToSenderName.value ? SMS_SETTINGS_PAGE_LABEL_OUTSIDE_WEBSITES_MODULE : 'Relance & expéditeur',
+)
+
+const noSmsSentDescription: ComputedRef<string> = computed((): string =>
+  isSettingsPageLimitedToSenderName.value
+    ? 'Envoyez un SMS manuel à un prospect.'
+    : 'Envoyez un SMS manuel, ou relancez vos prospects sans réponse depuis les réglages.',
+)
 
 /**
  * Open the SMS detail drawer for a row.

@@ -364,6 +364,7 @@ async def coverage_zone_prospects(
     scope: str = Query("me", description="me | org | member"),
     member_id: int | None = Query(None, description="User id when scope=member"),
     categories: list[str] | None = Query(None, description="Optional trade filter (repeatable)"),
+    module_key: str | None = Query(None, description="Count this module's emails only. Absent = every module."),
     limit: int = Query(300, ge=1, le=500),
     current_user: User = Depends(get_current_active_user),
     db: Session = Depends(get_db),
@@ -376,6 +377,8 @@ async def coverage_zone_prospects(
     ``/coverage``. ``country`` keeps cross-border homonyms apart (Laval in Mayenne,
     Laval in Québec). Capped at ``limit`` rows (name-ordered); ``total`` carries the
     real count so the UI can say « 300 affichés sur 412 ».
+
+    The demo and the sale are Sites web's: another module gets them false, and only its own emails.
     """
     uid = current_user.id
     org_id = organization_service.user_org_id(db, uid)
@@ -400,14 +403,22 @@ async def coverage_zone_prospects(
         return CoverageProspectsResponse(items=[], total=total)
 
     # Grouped flag queries (one each — no N+1).
-    demo_ids = {
-        int(row[0])
-        for row in db.execute(
-            select(DemoSite.prospect_id)
-            .where(DemoSite.prospect_id.in_(ids), DemoSite.status != DemoSiteStatus.DELETED.value)
-            .group_by(DemoSite.prospect_id)
-        ).all()
-    }
+    shows_demo_and_sale = module_key in (None, WEBSITES_MODULE_KEY)
+    demo_ids = (
+        {
+            int(row[0])
+            for row in db.execute(
+                select(DemoSite.prospect_id)
+                .where(DemoSite.prospect_id.in_(ids), DemoSite.status != DemoSiteStatus.DELETED.value)
+                .group_by(DemoSite.prospect_id)
+            ).all()
+        }
+        if shows_demo_and_sale
+        else set()
+    )
+    email_filters = [EmailLog.prospect_id.in_(ids)]
+    if module_key:
+        email_filters.append(EmailLog.module_key == module_key)
     email_rows = db.execute(
         select(
             EmailLog.prospect_id,
@@ -415,18 +426,22 @@ async def coverage_zone_prospects(
             func.count(EmailLog.opened_at),
             func.count(EmailLog.clicked_at),
         )
-        .where(EmailLog.prospect_id.in_(ids))
+        .where(*email_filters)
         .group_by(EmailLog.prospect_id)
     ).all()
     emails = {int(r[0]): (int(r[1] or 0), int(r[2] or 0), int(r[3] or 0)) for r in email_rows if r[0] is not None}
-    sold_ids = {
-        int(row[0])
-        for row in db.execute(
-            select(Order.prospect_id)
-            .where(Order.prospect_id.in_(ids), Order.status.in_(WON_STATUSES))
-            .group_by(Order.prospect_id)
-        ).all()
-    }
+    sold_ids = (
+        {
+            int(row[0])
+            for row in db.execute(
+                select(Order.prospect_id)
+                .where(Order.prospect_id.in_(ids), Order.status.in_(WON_STATUSES))
+                .group_by(Order.prospect_id)
+            ).all()
+        }
+        if shows_demo_and_sale
+        else set()
+    )
 
     items = [
         CoverageProspectRow(

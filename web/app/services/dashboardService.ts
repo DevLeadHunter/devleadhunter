@@ -193,6 +193,7 @@ export class DashboardService {
    * @param memberId - Member user id when scope is 'member'.
    * @param categories - Optional trade filter (empty = all trades).
    * @param country - ISO alpha-2 country of the zone (« MQ » for Martinique), so a homonym stays out (Laval FR vs QC).
+   * @param moduleKey - The open module: its own emails only, and the demo and the sale in Sites web only.
    * @returns Light prospect rows + real total.
    */
   static async getCoverageProspects(
@@ -201,10 +202,12 @@ export class DashboardService {
     memberId?: number,
     categories: string[] = [],
     country?: string,
+    moduleKey?: string,
   ): Promise<CoverageProspectsResponse> {
     const params: URLSearchParams = new URLSearchParams({ scope })
     if (memberId != null) params.set('member_id', String(memberId))
     if (country) params.set('country', country)
+    if (moduleKey) params.set('module_key', moduleKey)
     for (const city of cities) params.append('cities', city)
     for (const category of categories) params.append('categories', category)
     return ApiClient.get<CoverageProspectsResponse>(`/api/v1/dashboard/coverage/prospects?${params.toString()}`)

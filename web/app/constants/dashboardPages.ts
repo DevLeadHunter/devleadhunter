@@ -1,3 +1,5 @@
+export const AUTOMATIONS_PAGE_PATH: string = '/dashboard/automations'
+
 export const CAMPAIGNS_PAGE_PATH: string = '/dashboard/campaigns'
 
 export const DEMO_SITES_PAGE_PATH: string = '/dashboard/demo-sites'

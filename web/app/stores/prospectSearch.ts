@@ -22,13 +22,16 @@ import type {
 import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import {
+  MY_PROSPECTS_PAGE_PATH,
   PROSPECT_SEARCH_MAXIMUM_DECISIONS_PER_REQUEST,
   PROSPECT_SEARCH_MAXIMUM_QUEUED_SEARCHES,
 } from '~/constants/prospectSearch'
 import { ProspectSearchService } from '~/services/prospectSearchService'
 import { getScraperChromeHealth, getScraperSidecarInfo, requestChromeProvision } from '~/services/scraperSidecarService'
 import { useDrawerStackStore } from '~/stores/drawerStack'
+import { useModuleStore } from '~/stores/moduleStore'
 import { useUserStore } from '~/stores/user'
+import { ModuleNavigation } from '~/utils/moduleNavigation'
 import { ProspectSearches } from '~/utils/prospectSearches'
 
 const ACTIVE_SEARCH_POLL_INTERVAL_MS: number = 4_000
@@ -61,6 +64,7 @@ function wait(milliseconds: number): Promise<void> {
 export const useProspectSearchStore = defineStore('prospectSearch', () => {
   const userStore: ReturnType<typeof useUserStore> = useUserStore()
   const drawerStack: ReturnType<typeof useDrawerStackStore> = useDrawerStackStore()
+  const moduleStore: ReturnType<typeof useModuleStore> = useModuleStore()
 
   const activeSearch: Ref<ProspectSearchSummary | null> = ref(null)
   const queuedSearches: Ref<ProspectSearchSummary[]> = ref([])
@@ -152,8 +156,13 @@ export const useProspectSearchStore = defineStore('prospectSearch', () => {
     drawerStack.stack.some((entry: DrawerStackEntry): boolean => entry.kind === 'prospect-search'),
   )
 
+  /** Leads are validated in « Mes prospects »: a module without that page searches no prospects. */
+  const hasOpenModuleProspectList: ComputedRef<boolean> = computed((): boolean =>
+    ModuleNavigation.hasMenuLinkTo(moduleStore.activeModule, MY_PROSPECTS_PAGE_PATH),
+  )
+
   const canNotifyLeads: ComputedRef<boolean> = computed(
-    (): boolean => !isSearchDrawerOpen.value && !isPendingTabDisplayed.value,
+    (): boolean => hasOpenModuleProspectList.value && !isSearchDrawerOpen.value && !isPendingTabDisplayed.value,
   )
 
   /**

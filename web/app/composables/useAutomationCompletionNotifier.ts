@@ -1,7 +1,10 @@
 import type { UseAutomationCompletionNotifierReturn, UseToastReturn } from '~/types/Composables'
 import type { AutomationStatus } from '~/types/Automation'
+import { AUTOMATIONS_PAGE_PATH } from '~/constants/dashboardPages'
 import { useAutomationsStore } from '~/stores/automations'
+import { useModuleStore } from '~/stores/moduleStore'
 import { useToast } from '~/composables/useToast'
+import { ModuleNavigation } from '~/utils/moduleNavigation'
 
 /** Poll cadence for the background automatisation watcher (ms). */
 const POLL_INTERVAL_MS: number = 7000
@@ -9,12 +12,14 @@ const POLL_INTERVAL_MS: number = 7000
 /**
  * Watch automatisations in the background (across every dashboard page) and toast
  * the user when one finishes or fails — so a completion is noticed even after they
- * navigate away. Mounted once from the dashboard layout.
+ * navigate away. Mounted once from the dashboard layout. Only a module whose menu
+ * has the automatisations (Sites web) shows the toast.
  *
  * @returns Start/stop controls for the background watcher.
  */
 export function useAutomationCompletionNotifier(): UseAutomationCompletionNotifierReturn {
   const store: ReturnType<typeof useAutomationsStore> = useAutomationsStore()
+  const moduleStore: ReturnType<typeof useModuleStore> = useModuleStore()
   const toast: UseToastReturn = useToast()
 
   /** Last status seen per automatisation, to fire a toast only on a real transition. */
@@ -28,10 +33,16 @@ export function useAutomationCompletionNotifier(): UseAutomationCompletionNotifi
    * ones that just reached a terminal state (a cancellation is user-driven — no toast).
    */
   function notifyTerminalTransitions(): void {
+    const hasOpenModuleAutomations: boolean = ModuleNavigation.hasMenuLinkTo(
+      moduleStore.activeModule,
+      AUTOMATIONS_PAGE_PATH,
+    )
     for (const automation of store.automations) {
       const previousStatus: AutomationStatus | undefined = lastSeenStatus.get(automation.id)
       lastSeenStatus.set(automation.id, automation.status)
-      if (!hasSeededBaseline || previousStatus === undefined || previousStatus === automation.status) {
+      const hasStatusJustChanged: boolean =
+        hasSeededBaseline && previousStatus !== undefined && previousStatus !== automation.status
+      if (!hasStatusJustChanged || !hasOpenModuleAutomations) {
         continue
       }
       if (automation.status === 'completed') {

@@ -1,5 +1,6 @@
 import type { DlhModule, DlhModuleKey, UiSidebarGroup } from '~/types/UiSidebar'
 import {
+  AUTOMATIONS_PAGE_PATH,
   CAMPAIGNS_PAGE_PATH,
   DEMO_SITES_PAGE_PATH,
   EMAIL_TRACKING_PAGE_PATH,
@@ -17,7 +18,7 @@ const WEBSITES_NAV: UiSidebarGroup[] = [
     heading: 'Pilotage',
     links: [
       { to: WEBSITES_DASHBOARD_PATH, label: 'Tableau de bord', icon: 'i-lucide-layout-dashboard' },
-      { to: '/dashboard/automations', label: 'Automatisations', icon: 'i-lucide-workflow' },
+      { to: AUTOMATIONS_PAGE_PATH, label: 'Automatisations', icon: 'i-lucide-workflow' },
     ],
   },
   {

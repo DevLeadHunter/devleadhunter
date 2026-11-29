@@ -52,7 +52,7 @@
               <UIcon name="i-lucide-mail-open" class="h-3 w-3" /> ouverts
             </span>
             <span class="inline-flex items-center gap-1">
-              <UIcon name="i-lucide-mouse-pointer-click" class="h-3 w-3" /> clics démo
+              <UIcon name="i-lucide-mouse-pointer-click" class="h-3 w-3" /> {{ clickColumnLegend }}
             </span>
           </p>
 
@@ -99,7 +99,7 @@
                   <span
                     class="inline-flex items-center gap-1 text-[11px] tabular-nums"
                     :class="row.emails_clicked > 0 ? 'text-[var(--app-ink)]' : 'text-[var(--app-faint)]'"
-                    :title="`${row.emails_clicked} clic(s) sur le lien de démo`"
+                    :title="describeClicks(row.emails_clicked)"
                   >
                     <UIcon name="i-lucide-mouse-pointer-click" class="h-3.5 w-3.5" />
                     {{ row.emails_clicked }}
@@ -135,13 +135,15 @@
 
 <script lang="ts" setup>
 import type { Prospect } from '~/types/index'
-import type { EmitFn, PropType, Ref } from 'vue'
-import { ref, watch } from 'vue'
+import type { ComputedRef, EmitFn, PropType, Ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { CoverageProspectRow, CoverageProspectsResponse } from '~/services/dashboardService'
+import { WEBSITES_MODULE_KEY } from '~/constants/productModules'
 import { DashboardService } from '~/services/dashboardService'
 import { ProspectsService } from '~/services/prospectsService'
 import { useCoverageStore } from '~/stores/coverage'
 import { useDrawerStackStore } from '~/stores/drawerStack'
+import { useModuleStore } from '~/stores/moduleStore'
 import type { CoverageZone } from '~/types/DrawerStack'
 import type { UiCoverageProspectsDrawerEmits, UiCoverageProspectsDrawerProps } from '~/types/UiCoverageProspectsDrawer'
 import { ProspectSearches } from '~/utils/prospectSearches'
@@ -166,10 +168,19 @@ const emit: EmitFn<UiCoverageProspectsDrawerEmits> = defineEmits<UiCoverageProsp
 
 const store: ReturnType<typeof useCoverageStore> = useCoverageStore()
 const drawerStack: ReturnType<typeof useDrawerStackStore> = useDrawerStackStore()
+const moduleStore: ReturnType<typeof useModuleStore> = useModuleStore()
 
 const isLoading: Ref<boolean> = ref(false)
 const rows: Ref<CoverageProspectRow[]> = ref([])
 const total: Ref<number> = ref(0)
+
+const isWebsitesModuleOpen: ComputedRef<boolean> = computed(
+  (): boolean => moduleStore.activeKey === WEBSITES_MODULE_KEY,
+)
+
+const clickColumnLegend: ComputedRef<string> = computed((): string =>
+  isWebsitesModuleOpen.value ? 'clics démo' : 'clics',
+)
 
 /**
  * Load the zone's prospects (same scope + trade filter as the map).
@@ -182,6 +193,7 @@ async function loadZone(): Promise<void> {
     total.value = 0
     return
   }
+  const moduleKey: string = moduleStore.activeKey
   isLoading.value = true
   try {
     const [scopeName, memberId]: [string, number] | [string, undefined] = store.scope.startsWith('member:')
@@ -193,15 +205,34 @@ async function loadZone(): Promise<void> {
       memberId,
       store.selectedCategories,
       zone.country,
+      moduleKey,
     )
+    if (moduleKey !== moduleStore.activeKey) {
+      return
+    }
     rows.value = data.items
     total.value = data.total
   } catch {
-    rows.value = []
-    total.value = 0
+    if (moduleKey === moduleStore.activeKey) {
+      rows.value = []
+      total.value = 0
+    }
   } finally {
-    isLoading.value = false
+    if (moduleKey === moduleStore.activeKey) {
+      isLoading.value = false
+    }
   }
+}
+
+/**
+ * Tooltip of a row's clicks.
+ * @param clickCount - Clicks on the link of the prospect's emails.
+ * @returns The sentence, which names the demo link in Sites web.
+ */
+function describeClicks(clickCount: number): string {
+  return isWebsitesModuleOpen.value
+    ? `${clickCount} clic(s) sur le lien de démo`
+    : `${clickCount} clic(s) sur le lien du mail`
 }
 
 /**
@@ -230,8 +261,8 @@ function prospectAgain(): void {
 
 // Reload whenever the drawer opens on a (new) zone.
 watch(
-  (): [boolean, CoverageZone | null] => [props.open, props.zone],
-  ([open]: [boolean, CoverageZone | null]): void => {
+  (): [boolean, CoverageZone | null, string] => [props.open, props.zone, moduleStore.activeKey],
+  ([open]: [boolean, CoverageZone | null, string]): void => {
     if (open) void loadZone()
   },
   { immediate: true, deep: true },
