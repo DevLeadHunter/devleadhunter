@@ -31,6 +31,9 @@ def dispatched(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
     monkeypatch.setattr(
         NotificationService, "_resolve_prospect_name", staticmethod(lambda _db, _id, fallback: fallback)
     )
+    monkeypatch.setattr(
+        NotificationService, "_module_key_of_email", staticmethod(lambda _db, _id, **_email: "websites")
+    )
     return dispatch
 
 

@@ -640,14 +640,16 @@ class SmsService:
     @staticmethod
     def module_key_of(message: SmsMessage) -> str | None:
         """
-        The product module an SMS belongs to (its links, its service messages), None for a websites SMS.
+        The product module an SMS belongs to, None for a websites SMS.
 
         Args:
             message: The SMS row.
 
         Returns:
-            The module key.
+            The module it is filed under, else the module whose links or service messages it carries.
         """
+        if message.module_key and message.module_key != WEBSITES_MODULE_KEY:
+            return message.module_key
         return CampaignOffers.module_key_of_sms(message)
 
     async def _send_and_log(self, db: Session, *, message: SmsMessage, opt_out_mention: bool) -> SmsSendOutcome:

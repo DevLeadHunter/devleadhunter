@@ -82,6 +82,10 @@ import Base`…) : il tourne toujours avec la racine `api/` du cœur dans le `sy
   puis les interrupteurs d'un module non installé.
 - `PATCH /api/v1/admin/product-modules/{key}` (super admin), corps `{ "is_enabled": true }` → la ligne mise à jour ;
   400 pour `websites`, 404 pour un module non installé.
+- `GET /api/v1/notifications/history?module_key=&before=&limit=` → `{ items: [{ id, category, module_key, level,
+  title, body, url, read, created_at }], unread_count }` : les notifications du module nommé (`websites` pour celles
+  du cœur), toutes sans `module_key` ; `unread_count` compte dans le même périmètre.
+  `POST /api/v1/notifications/read-all?module_key=` → 204 : marque lues celles du module nommé, toutes sans.
 - `GET /api/v1/notifications/{id}/detail` → `{ notification, module_label, open_url, open_label, cases: [{ key,
   title, subtitle, tag, summary, facts, links, evidence, website_url, open_url, screenshots: { status, items,
   failure }, email: { status, recipient_email, refusal, sent_label } }] }` ; `status` des captures : `none`,
@@ -156,11 +160,22 @@ Un module ne déclare que son menu (`navGroups`, `home`, `primaryCta`, `settings
   `/sms/stats`, `/sms/replies/pending`). Chaque envoi est rangé sous un module à sa création
   (`email_logs.module_key`, `sms_messages.module_key`), sans que le module ait à le dire : le cœur note quel module
   travaille à chaque entrée dans son code (`ModuleAtWork` : ses routes, ses boucles, ses événements Stripe, les
-  balises de ses démos). Un email de campagne prend le module de sa campagne, une réponse celui de l'email
+  balises de ses démos, et l'envoi d'un mail qu'il a préparé : depuis la page d'une notification ou à l'heure
+  programmée). Un email de campagne prend le module de sa campagne, une réponse celui de l'email
   d'origine, un email écrit à la main celui du module ouvert dans le dashboard. Un SMS prend le module de son
   modèle ; écrit à la main, celui dont il porte les liens (`owns_sms_message`), sinon celui du module ouvert. Le
   reste va aux Sites web. Un message laissé sur un site démo n'apparaît dans les réponses à traiter que dans les
   Sites web.
+- **Notifications** : la liste (page « Notifications » et historique des paramètres), son « Tout marquer lu » et le
+  compteur de la barre du bas sont ceux du module ouvert (`?module_key=` sur `/notifications/history` et
+  `/notifications/read-all`). Chaque notification est rangée sous un module à sa création
+  (`notifications.module_key`, `websites` pour celles du cœur) : un événement de module prend le module nommé, sinon
+  le module au travail, sinon celui dont la clé est la catégorie ou dont l'étiquette ouvre le texte
+  (`notification_tag`) ; une visite de sa page et un SMS prennent leur module ; un email, celui de son journal
+  (`email_logs.module_key`), sans journal (désabonnement, envoi programmé en échec) celui du dernier email envoyé à
+  cette adresse, et son texte porte alors l'étiquette du module, comme un SMS. Ouvrir une notification
+  (depuis la liste ou un push) passe le menu sur son module. Les notifications d'avant la colonne sont rangées par
+  leur catégorie ou leur étiquette ; celles des emails restent aux Sites web.
 - **Création de campagne** (volet « Nouvelle campagne ») : les modèles d'email et de SMS proposés sont ceux du
   module ouvert ; un module sans modèles à lui les voit tous. Le tunnel d'automatisation, qui crée des sites démo, ne
   propose que les modèles des Sites web.
