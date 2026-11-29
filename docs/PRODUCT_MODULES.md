@@ -192,7 +192,7 @@ Un module ne déclare que son menu (`navGroups`, `home`, `primaryCta`, `settings
 - **Volet d'un prospect** : un bloc inscrit par un module (`ProspectDrawerExtensionRegistry.registerSection`) ne se
   voit que dans ce module, et son `isShown` décide alors ; le bouton principal du pied est celui du module ouvert
   (`registerPrimaryAction`), aucun bouton principal pour un module qui n'en inscrit pas. « Vendu », le bouton du site
-  démo et « Comportement démo » (qui charge la liste des sites démo) sont réservés aux Sites web.
+  démo et « Comportement démo » sont réservés aux Sites web.
 - **« Mes prospects »** : « Générer les sites » dans la barre de sélection n'apparaît que dans les Sites web
   (`canBulkGenerateSites` des options de liste, faux quand un module ne le dit pas).
 - **Palette Ctrl+K** : les pages listées sont celles du module ouvert (son menu, son bouton principal, ses réglages,

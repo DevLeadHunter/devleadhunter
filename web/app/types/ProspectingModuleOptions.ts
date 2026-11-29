@@ -3,7 +3,7 @@ import type { ProductModuleKey } from '~/types/ProductModule'
 import type { ProspectSearchWaveOptions } from '~/types/ProspectSearchCreatePage'
 import type { ProspectSortOrder } from '~/composables/useMyProspectsFilters'
 
-/** How « Mes prospects » shows the prospects while a module is active (no bulk site generation unless it says so). */
+/** How « Mes prospects » shows the prospects while a module is active. */
 export type ProspectListModuleOptions = {
   moduleKey: ProductModuleKey
   defaultWebsiteFilter: ProspectWebsiteFilter

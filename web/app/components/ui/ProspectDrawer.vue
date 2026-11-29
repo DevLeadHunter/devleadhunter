@@ -725,7 +725,6 @@ const isReservedByOther: ComputedRef<boolean> = computed(
 /** Contact details (emails, phones) stay editable unless another member currently holds the prospect. */
 const canEditContactDetails: ComputedRef<boolean> = computed((): boolean => !isReservedByOther.value)
 
-/** « Vendu », the demo-site button and « Comportement démo » sell a website: they only show in Sites web. */
 const isWebsitesModuleOpen: ComputedRef<boolean> = computed(
   (): boolean => moduleStore.activeKey === WEBSITES_MODULE_KEY,
 )
@@ -753,12 +752,10 @@ const modulePrimaryAction: ComputedRef<ProspectDrawerPrimaryActionRegistration |
   },
 )
 
-/** Whether the footer row has a button: Email, SMS, or « Vendu » in Sites web. */
 const hasSecondaryFooterActions: ComputedRef<boolean> = computed(
   (): boolean => Boolean(props.prospect?.email || props.prospect?.phone) || isWebsitesModuleOpen.value,
 )
 
-/** Whether the footer shows outside the edit form: a module without its own main button may leave it empty. */
 const hasFooterActions: ComputedRef<boolean> = computed(
   (): boolean => hasSecondaryFooterActions.value || modulePrimaryAction.value !== null,
 )
@@ -786,11 +783,13 @@ const lighthouseGauges: ComputedRef<LighthouseGauge[]> = computed((): Lighthouse
 })
 
 /**
- * Find the demo site already generated for this prospect, if any: in Sites web only, since it lists every demo site.
+ * Find the demo site already generated for this prospect, if any.
  * @returns A promise resolved once the lookup completes.
  */
 async function loadDemoSite(): Promise<void> {
-  if (!props.prospect || !isWebsitesModuleOpen.value) return
+  if (!props.prospect || !isWebsitesModuleOpen.value) {
+    return
+  }
   isLoadingDemoSite.value = true
   demoSite.value = null
   try {
@@ -946,9 +945,10 @@ watch(
   { immediate: true },
 )
 
-// Opening Sites web while the drawer is open looks the demo site up, as an opening there would.
 watch(isWebsitesModuleOpen, (isOpen: boolean): void => {
-  if (isOpen && props.open) void loadDemoSite()
+  if (isOpen && props.open) {
+    loadDemoSite()
+  }
 })
 
 /** Confidence indicator dot colour */

@@ -8,10 +8,7 @@ const registeredSections: Map<string, ProspectDrawerSectionRegistration> = new M
 
 const registeredPrimaryActions: Map<ProductModuleKey, ProspectDrawerPrimaryActionRegistration> = new Map()
 
-/**
- * What the product modules add to the prospect drawer while they are open: blocks under « Informations », and the
- * main footer button. A module's additions never show in another module.
- */
+/** What the product modules add to the prospect drawer: blocks under « Informations », and the main footer button. */
 export class ProspectDrawerExtensionRegistry {
   private constructor() {}
 

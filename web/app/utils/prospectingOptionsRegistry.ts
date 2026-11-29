@@ -12,8 +12,7 @@ const WEBSITES_PROSPECT_LIST_OPTIONS: ProspectListModuleOptions = {
   canBulkGenerateSites: true,
 }
 
-/** The list of a module that registered no options: the websites module's, without its demo-site generation. */
-const UNREGISTERED_MODULE_PROSPECT_LIST_OPTIONS: ProspectListModuleOptions = {
+const WEBSITES_PROSPECT_LIST_OPTIONS_WITHOUT_SITE_GENERATION: ProspectListModuleOptions = {
   ...WEBSITES_PROSPECT_LIST_OPTIONS,
   canBulkGenerateSites: false,
 }
@@ -61,7 +60,7 @@ export class ProspectingOptionsRegistry {
     }
     return moduleKey === WEBSITES_MODULE_KEY
       ? WEBSITES_PROSPECT_LIST_OPTIONS
-      : UNREGISTERED_MODULE_PROSPECT_LIST_OPTIONS
+      : WEBSITES_PROSPECT_LIST_OPTIONS_WITHOUT_SITE_GENERATION
   }
 
   /**
