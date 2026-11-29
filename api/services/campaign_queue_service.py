@@ -16,7 +16,7 @@ Responsibilities:
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
@@ -2136,29 +2136,28 @@ class CampaignQueueService:
             campaign_id: (first, last) for campaign_id, first, last in rows if first is not None and last is not None
         }
 
-    def count_upcoming_sends(self, user_id: int, *, days: int = 7) -> int:
+    def count_upcoming_sends(self, user_id: int, *, days: int = 7, campaign_ids: Collection[int] | None = None) -> int:
         """
         Count a user's pending sends scheduled within the next ``days`` days.
 
         Args:
             user_id: Owner of the queue items.
             days:    Size of the forward window (default 7).
+            campaign_ids: Count only the sends of these campaigns (a module's); None counts every campaign's.
 
         Returns:
             The number of pending items scheduled in ``[now, now + days)``.
         """
         now = _utcnow()
-        return (
-            self.db.execute(
-                select(func.count()).where(
-                    EmailQueue.user_id == user_id,
-                    EmailQueue.status == _STATUS_PENDING,
-                    EmailQueue.scheduled_at >= now,
-                    EmailQueue.scheduled_at < now + timedelta(days=days),
-                )
-            ).scalar()
-            or 0
-        )
+        conditions = [
+            EmailQueue.user_id == user_id,
+            EmailQueue.status == _STATUS_PENDING,
+            EmailQueue.scheduled_at >= now,
+            EmailQueue.scheduled_at < now + timedelta(days=days),
+        ]
+        if campaign_ids is not None:
+            conditions.append(EmailQueue.campaign_id.in_(campaign_ids))
+        return self.db.execute(select(func.count()).where(*conditions)).scalar() or 0
 
     def get_queue_items(
         self,
@@ -2208,7 +2207,15 @@ class CampaignQueueService:
                 by_prospect[site.prospect_id] = site
         return by_prospect
 
-    def build_forecast(self, user_id: int, start: datetime, days: int) -> list[dict[str, object]]:
+    def build_forecast(
+        self,
+        user_id: int,
+        start: datetime,
+        days: int,
+        *,
+        campaign_ids: Collection[int] | None = None,
+        includes_automated_sms: bool = True,
+    ) -> list[dict[str, object]]:
         """
         Build the week-ahead send forecast across all of a user's campaigns.
 
@@ -2222,25 +2229,30 @@ class CampaignQueueService:
             user_id: Owner of the queue.
             start:   Window start (naive UTC).
             days:    Window width in days.
+            campaign_ids: Forecast only the sends of these campaigns (a module's); None forecasts every campaign's.
+            includes_automated_sms: Whether the planned automated SMS (J+30 relance, cold SMS) join the forecast.
 
         Returns:
             Forecast rows ordered by ``scheduled_at``, one dict per queue item.
         """
         end: datetime = start + timedelta(days=days)
+        conditions = [
+            EmailQueue.user_id == user_id,
+            EmailQueue.scheduled_at >= start,
+            EmailQueue.scheduled_at < end,
+            or_(
+                EmailQueue.status == _STATUS_PENDING,
+                EmailQueue.status == _STATUS_SENT,
+                and_(EmailQueue.status == _STATUS_SKIPPED, EmailQueue.skip_reason.isnot(None)),
+            ),
+        ]
+        if campaign_ids is not None:
+            conditions.append(EmailQueue.campaign_id.in_(campaign_ids))
         items: list[EmailQueue] = (
             self.db.execute(
                 select(EmailQueue)
                 .options(joinedload(EmailQueue.prospect), joinedload(EmailQueue.campaign))
-                .where(
-                    EmailQueue.user_id == user_id,
-                    EmailQueue.scheduled_at >= start,
-                    EmailQueue.scheduled_at < end,
-                    or_(
-                        EmailQueue.status == _STATUS_PENDING,
-                        EmailQueue.status == _STATUS_SENT,
-                        and_(EmailQueue.status == _STATUS_SKIPPED, EmailQueue.skip_reason.isnot(None)),
-                    ),
-                )
+                .where(*conditions)
                 .order_by(EmailQueue.scheduled_at.asc())
             )
             .scalars()
@@ -2282,6 +2294,9 @@ class CampaignQueueService:
                     "site_reviewed_at": site.site_reviewed_at.isoformat() if site and site.site_reviewed_at else None,
                 }
             )
+
+        if not includes_automated_sms:
+            return forecast
 
         # The opt-in SMS automations (relance J+30 + cold) have no queue rows — project them into the same forecast.
         from services.sms_automation_service import sms_automation_service

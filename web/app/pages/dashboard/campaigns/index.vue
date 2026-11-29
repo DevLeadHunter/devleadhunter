@@ -453,6 +453,7 @@ import type { LocationQuery } from 'vue-router'
 import { onClickOutside } from '@vueuse/core'
 import { useCampaignsStore } from '~/stores/campaigns'
 import { useDrawerStackStore } from '~/stores/drawerStack'
+import { useModuleStore } from '~/stores/moduleStore'
 import { useToast } from '~/composables/useToast'
 import { CampaignService } from '~/services/campaignService'
 import type {
@@ -495,6 +496,7 @@ type ConfirmModalHandle = { open: () => void; close: () => void }
 
 const campaignsStore: ReturnType<typeof useCampaignsStore> = useCampaignsStore()
 const drawerStack: ReturnType<typeof useDrawerStackStore> = useDrawerStackStore()
+const moduleStore: ReturnType<typeof useModuleStore> = useModuleStore()
 const router: ReturnType<typeof useRouter> = useRouter()
 const route: ReturnType<typeof useRoute> = useRoute()
 const toast: UseToastReturn = useToast()
@@ -938,10 +940,11 @@ async function confirmDelete(): Promise<void> {
 
 /**
  * Fetch the stats of every listed campaign in parallel (failures are ignored
- * so a single broken campaign never blanks the whole page).
+ * so a single broken campaign never blanks the whole page); stats that arrive once another module is open are dropped.
  * @returns A promise that resolves once every fetch settled.
  */
 async function loadStats(): Promise<void> {
+  const moduleKey: string = moduleStore.activeKey
   const campaigns: CampaignResponse[] = campaignsStore.campaigns
   const results: Array<{ id: number; stats: CampaignStats | null }> = await Promise.all(
     campaigns.map(
@@ -951,6 +954,9 @@ async function loadStats(): Promise<void> {
       }),
     ),
   )
+  if (moduleKey !== moduleStore.activeKey) {
+    return
+  }
   const map: Record<number, CampaignStats | null> = {}
   for (const result of results) map[result.id] = result.stats
   statsById.value = map
@@ -1073,6 +1079,14 @@ watch(
   (): number => campaignsStore.campaignsCount,
   (): void => {
     void loadStats()
+  },
+)
+
+// Chaque module a ses campagnes : un autre module ouvert recharge la liste.
+watch(
+  (): string => moduleStore.activeKey,
+  (): void => {
+    void reload()
   },
 )
 

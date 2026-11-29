@@ -72,6 +72,8 @@ export type CampaignResponse = {
   sms_template_key?: string | null
   /** "sms_auto_relance" marks the product-managed J+30 campaign; null = operator campaign. */
   system_kind?: string | null
+  /** Product module the campaign belongs to: the one its messages sell, else the one it was created from. */
+  module_key: string
   send_delay_minutes: number
   follow_up_delay_days: number
   behavior_personalized_followups: boolean
@@ -104,8 +106,16 @@ export interface CampaignDetailResponse extends CampaignResponse {
 export type CampaignListResponse = {
   campaigns: CampaignResponse[]
   total: number
-  /** Count of the user's pending sends scheduled within the next 7 days. */
+  /** Count of the listed module's pending sends (every module's without one) scheduled within the next 7 days. */
   upcoming_sends_7d?: number
+}
+
+/** Which campaigns a list request returns: a page of them, of one status, of one module. */
+export type CampaignListQuery = {
+  skip?: number
+  limit?: number
+  status?: CampaignStatus
+  moduleKey?: string
 }
 
 export type CampaignStats = {
@@ -136,6 +146,8 @@ export type CampaignCreatePayload = {
   sms_template_key?: string
   send_delay_minutes?: number
   max_emails_per_day?: number | null
+  /** Module open in the dashboard: files the campaign there until one of its messages is chosen. */
+  module_key?: string
 }
 
 export type CampaignUpdatePayload = {
@@ -249,14 +261,17 @@ export class CampaignService {
   }
 
   /**
-   * List campaigns with optional status filtering.
-   * @param skip   - Pagination offset.
-   * @param limit  - Max records to return.
-   * @param status - Optional status filter.
+   * List campaigns, optionally of one status and of one module.
+   * @param query - Page, status and module of the campaigns to list; every module's campaigns without a module.
+   * @returns The campaigns, their total and the pending sends of the next 7 days.
    */
-  static async list(skip: number = 0, limit: number = 100, status?: CampaignStatus): Promise<CampaignListResponse> {
-    const params: URLSearchParams = new URLSearchParams({ skip: skip.toString(), limit: limit.toString() })
-    if (status) params.append('status', status)
+  static async list(query: CampaignListQuery = {}): Promise<CampaignListResponse> {
+    const params: URLSearchParams = new URLSearchParams({
+      skip: String(query.skip ?? 0),
+      limit: String(query.limit ?? 100),
+    })
+    if (query.status) params.append('status', query.status)
+    if (query.moduleKey) params.append('module_key', query.moduleKey)
     return ApiClient.get<CampaignListResponse>(`/api/v1/campaigns?${params.toString()}`)
   }
 
@@ -327,13 +342,14 @@ export class CampaignService {
   }
 
   /**
-   * Fetch, per prospect, the user's campaigns it already belongs to (add-prospects picker badges).
+   * Fetch, per prospect, the module's campaigns it already belongs to (add-prospects picker badges).
+   * @param moduleKey - The module whose campaigns are named.
    * @returns A map of prospect id to the campaigns that already contain it.
    */
-  static async getProspectMemberships(): Promise<Record<number, CampaignProspectMembership[]>> {
+  static async getProspectMemberships(moduleKey: string): Promise<Record<number, CampaignProspectMembership[]>> {
     const response: { memberships: Record<number, CampaignProspectMembership[]> } = await ApiClient.get<{
       memberships: Record<number, CampaignProspectMembership[]>
-    }>('/api/v1/campaigns/prospect-memberships')
+    }>('/api/v1/campaigns/prospect-memberships', { params: { module_key: moduleKey } })
     return response.memberships
   }
 
@@ -463,12 +479,14 @@ export class CampaignService {
   }
 
   /**
-   * Fetch the week-ahead send forecast across all of the user's campaigns.
-   * @param startIso - Window start as an ISO datetime (the exact UTC instant of the local week start).
-   * @param days     - Window width in days (default 7).
+   * Fetch the week-ahead send forecast of a module's campaigns.
+   * @param startIso  - Window start as an ISO datetime (the exact UTC instant of the local week start).
+   * @param days      - Window width in days.
+   * @param moduleKey - The module whose sends are forecast.
+   * @returns The sends of the window.
    */
-  static async getForecast(startIso: string, days: number = 7): Promise<CampaignForecastResponse> {
-    const qs: URLSearchParams = new URLSearchParams({ start: startIso, days: String(days) })
+  static async getForecast(startIso: string, days: number, moduleKey: string): Promise<CampaignForecastResponse> {
+    const qs: URLSearchParams = new URLSearchParams({ start: startIso, days: String(days), module_key: moduleKey })
     return ApiClient.get<CampaignForecastResponse>(`/api/v1/campaigns/forecast?${qs.toString()}`)
   }
 
@@ -482,11 +500,14 @@ export class CampaignService {
   }
 
   /**
-   * Fetch the stage counts of the user's email campaigns, to compare a campaign against the others.
-   * @returns One benchmark per campaign that sent at least one first mail.
+   * Fetch the stage counts of a module's campaigns, to compare one of them against the others.
+   * @param moduleKey - The module whose campaigns are compared.
+   * @returns One benchmark per campaign that sent at least one first message.
    */
-  static async getBenchmarks(): Promise<CampaignBenchmarksResponse> {
-    return ApiClient.get<CampaignBenchmarksResponse>('/api/v1/campaigns/results/benchmarks')
+  static async getBenchmarks(moduleKey: string): Promise<CampaignBenchmarksResponse> {
+    return ApiClient.get<CampaignBenchmarksResponse>('/api/v1/campaigns/results/benchmarks', {
+      params: { module_key: moduleKey },
+    })
   }
 
   /**

@@ -394,7 +394,7 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import type { ComputedRef, Ref } from 'vue'
 import type { ForecastSmsDragSession } from '~/types/UiCampaignForecast'
 import { CampaignService } from '~/services/campaignService'
@@ -404,6 +404,7 @@ import type { DemoSite } from '~/services/demoSiteService'
 import { ProspectsService } from '~/services/prospectsService'
 import { SmsService } from '~/services/smsService'
 import type { SmsAutoQueueAction } from '~/services/smsService'
+import { useModuleStore } from '~/stores/moduleStore'
 import { parseApiDate, toDatetimeLocalValue } from '~/utils/date'
 import { useToast } from '~/composables/useToast'
 import type { UseToastReturn } from '~/types/Composables'
@@ -441,6 +442,7 @@ type ForecastDay = {
 }
 
 const toast: UseToastReturn = useToast()
+const moduleStore: ReturnType<typeof useModuleStore> = useModuleStore()
 
 const LOCALE: string = 'fr-FR'
 
@@ -669,19 +671,34 @@ function displayHost(link: string): string {
 }
 
 /**
- * Fetch the forecast for the currently viewed week.
+ * Fetch the open module's forecast for the currently viewed week; an answer that comes back once another module is
+ * open is dropped.
  * @returns A promise resolved once the items are loaded (or the error surfaced).
  */
 async function load(): Promise<void> {
+  const moduleKey: string = moduleStore.activeKey
   isLoading.value = true
   try {
     // toISOString gives the UTC instant of the local week start — the backend windows on it directly.
-    const response: CampaignForecastResponse = await CampaignService.getForecast(weekStart.value.toISOString(), 7)
+    const response: CampaignForecastResponse = await CampaignService.getForecast(
+      weekStart.value.toISOString(),
+      7,
+      moduleKey,
+    )
+
+    if (moduleKey !== moduleStore.activeKey) {
+      return
+    }
+
     items.value = response.items
   } catch {
-    toast.error('Impossible de charger le prévisionnel')
+    if (moduleKey === moduleStore.activeKey) {
+      toast.error('Impossible de charger le prévisionnel')
+    }
   } finally {
-    isLoading.value = false
+    if (moduleKey === moduleStore.activeKey) {
+      isLoading.value = false
+    }
   }
 }
 
@@ -1000,6 +1017,14 @@ function teardownSmsDrag(): void {
   window.removeEventListener('pointercancel', cancelSmsDrag)
   window.removeEventListener('keydown', onSmsDragKeydown)
 }
+
+watch(
+  (): string => moduleStore.activeKey,
+  (): void => {
+    items.value = []
+    void load()
+  },
+)
 
 onMounted((): void => {
   void load()

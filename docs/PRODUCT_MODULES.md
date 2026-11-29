@@ -109,6 +109,9 @@ import Base`…) : il tourne toujours avec la racine `api/` du cœur dans le `sy
   gardé ; 409 si aucun mail n'est programmé, ou s'il part ou est déjà parti.
 - `GET /api/v1/notifications/email-send-time` → `{ suggested_send_at, suggested_label }` : le prochain matin à 9 h
   (heure de Paris) entre 20 h et 9 h, le dimanche ou un jour férié, sinon les deux à `null`.
+- `?module_key=` sur `GET /api/v1/campaigns` (liste et `upcoming_sends_7d`), `/campaigns/forecast`,
+  `/campaigns/prospect-memberships` et `/campaigns/results/benchmarks` : les campagnes du module nommé, toutes sans.
+  Chaque campagne renvoie son `module_key` ; `POST /campaigns` prend le `module_key` du module ouvert.
 
 ### Contrats qui changent pour le dashboard
 
@@ -189,6 +192,14 @@ Un module ne déclare que son menu (`navGroups`, `home`, `primaryCta`, `settings
 - **Création de campagne** (volet « Nouvelle campagne ») : les modèles d'email et de SMS proposés sont ceux du
   module ouvert ; un module sans modèles à lui les voit tous. Le tunnel d'automatisation, qui crée des sites démo, ne
   propose que les modèles des Sites web.
+- **Campagnes** : la liste, ses « Prochains envois · 7 j », le prévisionnel, la recherche de la palette, le choix
+  « Ajouter à une campagne », les badges du volet « Ajouter des prospects » et les comparaisons de l'onglet
+  « Résultats » ne montrent que les campagnes du module ouvert ; les « campagnes actives » de l'accueil des Sites web
+  ne comptent que les siennes. Le module d'une campagne se lit à chaque requête dans
+  ses messages, comme le moteur le lit pour le verrou entre modules (`api/services/campaign_module_service.py`) : celui
+  dont ses modèles d'email vendent l'offre, ou celui de son premier SMS. La campagne « Relances SMS J+30 » et les SMS
+  automatiques sont aux Sites web. Une campagne dont aucun message n'est encore choisi reste au module ouvert à sa
+  création (`campaigns.created_from_module_key`). Ouvrir une campagne passe le menu sur son module.
 - **Palette Ctrl+K** : les pages listées sont celles du module ouvert (son menu, son bouton principal, ses réglages,
   puis les pages de « Paramètres » qu'il voit). Une action ou une recherche liée à une page (« Créer un site »,
   « Nouvelle campagne », recherche de prospects ou de campagnes) n'apparaît que si le module a cette page.

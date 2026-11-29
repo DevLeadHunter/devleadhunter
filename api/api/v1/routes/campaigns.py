@@ -50,6 +50,7 @@ from schemas.campaign_videos import CampaignVideoRequestsCreate, CampaignVideoRe
 from services.auth_service import get_current_user
 from services.campaign_follow_up_rules import CampaignFollowUpRules
 from services.campaign_launch_service import CampaignLaunchOverrides, campaign_launch_service
+from services.campaign_module_service import campaign_module_service
 from services.campaign_queue_service import CampaignQueueService, EnqueueResult
 from services.campaign_results_service import campaign_results_service
 from services.campaign_scheduled_launch_service import (
@@ -135,6 +136,7 @@ def _detail_response(
         channel=campaign.channel,
         sms_template_key=campaign.sms_template_key,
         system_kind=campaign.system_kind,
+        module_key=campaign_module_service.module_key_of(db, campaign),
         template_id=campaign.template_id,
         ab_template_id_b=campaign.ab_template_id_b,
         send_delay_minutes=campaign.send_delay_minutes,
@@ -284,11 +286,18 @@ async def list_campaigns(
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=1000),
     status: str | None = Query(None),
+    module_key: str | None = Query(None, description="Keep the campaigns of this module"),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """List all campaigns for the current user."""
-    campaigns, total = campaign_service.list_campaigns(db, current_user.id, skip, limit, status)
+    """List the current user's campaigns, those of one module when it is named, with their pending sends of the week."""
+    module_campaign_ids: set[int] | None = campaign_module_service.campaign_ids_scoped_to(
+        db, current_user.id, module_key
+    )
+    campaigns, total = campaign_service.list_campaigns(
+        db, current_user.id, skip, limit, status, campaign_ids=module_campaign_ids
+    )
+    module_keys: dict[int, str] = campaign_module_service.module_keys_of(db, campaigns)
     queue_service = CampaignQueueService(db)
     next_send_at_by_campaign = queue_service.next_send_at_by_campaign([c.id for c in campaigns])
     send_window_by_campaign = queue_service.send_window_by_campaign([c.id for c in campaigns])
@@ -317,6 +326,7 @@ async def list_campaigns(
                 channel=c.channel,
                 sms_template_key=c.sms_template_key,
                 system_kind=c.system_kind,
+                module_key=module_keys[c.id],
                 template_id=c.template_id,
                 ab_template_id_b=c.ab_template_id_b,
                 send_delay_minutes=c.send_delay_minutes,
@@ -337,7 +347,7 @@ async def list_campaigns(
             for c in campaigns
         ],
         total=total,
-        upcoming_sends_7d=queue_service.count_upcoming_sends(current_user.id),
+        upcoming_sends_7d=queue_service.count_upcoming_sends(current_user.id, campaign_ids=module_campaign_ids),
     )
 
 
@@ -345,11 +355,12 @@ async def list_campaigns(
 async def get_campaign_forecast(
     start: str | None = Query(None, description="Window start as ISO datetime (UTC); defaults to today 00:00 UTC"),
     days: int = Query(7, ge=1, le=31),
+    module_key: str | None = Query(None, description="Forecast the sends of this module's campaigns only"),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> CampaignForecastResponse:
     """
-    Return the week-ahead send forecast across all of the user's campaigns.
+    Return the week-ahead send forecast across all of the user's campaigns, or those of one module when it is named.
 
     Declared before ``/{campaign_id}`` so the literal path is not captured by the id param.
     The caller passes ``start`` as the exact UTC instant of the local week start, so day grouping
@@ -357,7 +368,13 @@ async def get_campaign_forecast(
     """
     window_start: datetime = _parse_forecast_start(start)
     queue_service = CampaignQueueService(db)
-    items = queue_service.build_forecast(current_user.id, window_start, days)
+    items = queue_service.build_forecast(
+        current_user.id,
+        window_start,
+        days,
+        campaign_ids=campaign_module_service.campaign_ids_scoped_to(db, current_user.id, module_key),
+        includes_automated_sms=campaign_module_service.shows_automated_sms(module_key),
+    )
     return CampaignForecastResponse(
         items=items,
         range_start=window_start,
@@ -367,6 +384,7 @@ async def get_campaign_forecast(
 
 @router.get("/prospect-memberships")
 async def get_prospect_campaign_memberships(
+    module_key: str | None = Query(None, description="Name only the campaigns of this module"),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
@@ -374,7 +392,11 @@ async def get_prospect_campaign_memberships(
 
     Declared before ``/{campaign_id}`` so the literal path is not captured by the id param.
     """
-    memberships = campaign_service.get_prospect_campaign_memberships(db, current_user.id)
+    memberships = campaign_service.get_prospect_campaign_memberships(
+        db,
+        current_user.id,
+        campaign_ids=campaign_module_service.campaign_ids_scoped_to(db, current_user.id, module_key),
+    )
     return {"memberships": memberships}
 
 
@@ -1141,11 +1163,16 @@ async def get_campaign_stats(
 
 @router.get("/results/benchmarks", response_model=CampaignBenchmarksResponse)
 async def get_campaign_benchmarks(
+    module_key: str | None = Query(None, description="Compare only the campaigns of this module"),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> CampaignBenchmarksResponse:
-    """Stage counts of the user's email campaigns, to compare one campaign's rates against the others."""
-    return await campaign_results_service.build_benchmarks(db, current_user.id)
+    """Stage counts of the user's campaigns, a module's when it is named, to compare one campaign against the others."""
+    return await campaign_results_service.build_benchmarks(
+        db,
+        current_user.id,
+        campaign_ids=campaign_module_service.campaign_ids_scoped_to(db, current_user.id, module_key),
+    )
 
 
 @router.get("/{campaign_id}/results", response_model=CampaignResultsResponse)

@@ -380,6 +380,7 @@ async function handleSubmit(): Promise<void> {
       template_id: isSms ? undefined : form.value.templateIdA || undefined,
       ab_template_id_b: isSms ? undefined : form.value.templateIdB || undefined,
       sms_template_key: isSms ? form.value.smsTemplateKey || undefined : undefined,
+      module_key: moduleStore.activeKey,
     })
     toast.success(isSms ? 'Campagne SMS créée' : 'Campagne créée avec succès')
     emit('close')

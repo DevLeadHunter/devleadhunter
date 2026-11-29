@@ -172,6 +172,7 @@ import type {
 import { CampaignService } from '~/services/campaignService'
 import { ProspectsService } from '~/services/prospectsService'
 import { useToast } from '~/composables/useToast'
+import { useModuleStore } from '~/stores/moduleStore'
 import { DashboardModuleRegistry } from '~/utils/dashboardModuleRegistry'
 
 /** Drawer to attach existing prospects to a campaign. */
@@ -197,6 +198,7 @@ const props: UiCampaignProspectsPickerDrawerProps = defineProps({
 const emit: EmitFn<UiCampaignProspectsPickerDrawerEmits> = defineEmits<UiCampaignProspectsPickerDrawerEmits>()
 
 const toast: UseToastReturn = useToast()
+const moduleStore: ReturnType<typeof useModuleStore> = useModuleStore()
 
 const allProspects: Ref<Prospect[]> = ref([])
 const memberships: Ref<Record<number, CampaignProspectMembership[]>> = ref({})
@@ -293,12 +295,12 @@ async function loadProspects(): Promise<void> {
 }
 
 /**
- * Fetch the prospect→campaigns map so the picker can flag prospects already in a campaign.
+ * Fetch the prospect→campaigns map of the open module so the picker can flag prospects already in one of its campaigns.
  * @returns A promise resolved once the memberships are loaded (best-effort — badges just hide on failure).
  */
 async function loadMemberships(): Promise<void> {
   try {
-    memberships.value = await CampaignService.getProspectMemberships()
+    memberships.value = await CampaignService.getProspectMemberships(moduleStore.activeKey)
   } catch {
     memberships.value = {}
   }

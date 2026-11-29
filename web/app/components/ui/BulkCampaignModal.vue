@@ -110,6 +110,7 @@ import type { UiBulkCampaignModalProps } from '~/types/UiBulkCampaignModal'
 import type { CampaignDetailResponse, CampaignListResponse, CampaignResponse } from '~/services/campaignService'
 import { CampaignService } from '~/services/campaignService'
 import { useToast } from '~/composables/useToast'
+import { useModuleStore } from '~/stores/moduleStore'
 
 /** Modal to launch a bulk email campaign on selected prospects. */
 const props: UiBulkCampaignModalProps = defineProps({
@@ -132,6 +133,7 @@ const emit: {
 }>()
 
 const toast: UseToastReturn = useToast()
+const moduleStore: ReturnType<typeof useModuleStore> = useModuleStore()
 
 /** Whether to add to an existing campaign or create a new one. */
 const mode: Ref<'existing' | 'new'> = ref('existing')
@@ -171,12 +173,19 @@ const canSubmit: ComputedRef<boolean> = computed((): boolean => {
 })
 
 /**
- * Load the user's campaigns to populate the existing-campaign select.
+ * Load the open module's campaigns to populate the existing-campaign select; an answer that comes back once another
+ * module is open is dropped.
  */
 async function loadCampaigns(): Promise<void> {
+  const moduleKey: string = moduleStore.activeKey
   try {
     loading.value = true
-    const res: CampaignListResponse = await CampaignService.list(0, 100)
+    const res: CampaignListResponse = await CampaignService.list({ limit: 100, moduleKey })
+
+    if (moduleKey !== moduleStore.activeKey) {
+      return
+    }
+
     campaigns.value = res.campaigns
     if (campaigns.value.length === 0) mode.value = 'new'
   } catch {
@@ -198,7 +207,10 @@ async function submit(): Promise<void> {
     let campaignName: string
 
     if (mode.value === 'new') {
-      const created: CampaignDetailResponse = await CampaignService.create({ name: newName.value.trim() })
+      const created: CampaignDetailResponse = await CampaignService.create({
+        name: newName.value.trim(),
+        module_key: moduleStore.activeKey,
+      })
       campaignId = created.id
       campaignName = created.name
     } else {

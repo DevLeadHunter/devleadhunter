@@ -7,6 +7,8 @@ from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from core.product_modules.contract import WEBSITES_MODULE_KEY
+
 
 class CampaignFollowUpCreate(BaseModel):
     """Schema for adding a follow-up step to a campaign: an email template, or an SMS one for an SMS campaign."""
@@ -75,6 +77,11 @@ class CampaignCreate(CampaignBase):
     send_delay_minutes: int = Field(20, ge=1, le=1440)
     # None = no per-campaign daily limit (global SendPolicy cap only).
     max_emails_per_day: int | None = Field(None, ge=1, le=1000)
+    module_key: str | None = Field(
+        default=None,
+        max_length=64,
+        description="Module open in the dashboard: files the campaign until one of its messages is chosen",
+    )
 
 
 class CampaignUpdate(BaseModel):
@@ -197,6 +204,10 @@ class CampaignResponse(CampaignBase):
     sms_template_key: str | None = None
     # "sms_auto_relance" marks the product-managed J+30 campaign; None = operator campaign.
     system_kind: str | None = None
+    module_key: str = Field(
+        default=WEBSITES_MODULE_KEY,
+        description="Product module the campaign belongs to: the one its messages sell, else the one it was created from",
+    )
     send_delay_minutes: int = 20
     follow_up_delay_days: int = 5
     behavior_personalized_followups: bool = False
@@ -266,7 +277,7 @@ class CampaignListResponse(BaseModel):
 
     campaigns: list[CampaignResponse]
     total: int
-    # Count of the user's pending sends scheduled within the next 7 days.
+    # Count of the pending sends of the listed module's campaigns (every campaign's without one) in the next 7 days.
     upcoming_sends_7d: int = 0
 
     model_config = ConfigDict(from_attributes=True)

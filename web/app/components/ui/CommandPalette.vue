@@ -73,7 +73,7 @@ import type { SettingsNavGroup, SettingsNavLink } from '~/types/SettingsNav'
 import type { CommandPaletteAction, CommandPaletteGroup, CommandPalettePage } from '~/types/UiCommandPalette'
 import type { UiSidebarGroup, UiSidebarLink } from '~/types/UiSidebar'
 import type { ComputedRef, Ref } from 'vue'
-import type { CampaignResponse } from '~/services/campaignService'
+import type { CampaignListResponse, CampaignResponse } from '~/services/campaignService'
 import type { Prospect } from '~/types'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { CAMPAIGNS_PAGE_PATH, DEMO_SITES_PAGE_PATH, EMAIL_TEMPLATES_PAGE_PATH } from '~/constants/dashboardPages'
@@ -84,6 +84,7 @@ import { useAppTheme } from '~/composables/useAppTheme'
 import { useCommandPalette } from '~/composables/useCommandPalette'
 import { useModuleNavigation } from '~/composables/useModuleNavigation'
 import { useDrawerStackStore } from '~/stores/drawerStack'
+import { useModuleStore } from '~/stores/moduleStore'
 
 const PROSPECT_SEARCH_PAGE_KEYWORDS: string = 'trouver rechercher prospects leads'
 
@@ -91,6 +92,8 @@ const { isOpen, close }: { isOpen: Ref<boolean, boolean>; open: () => void; clos
   useCommandPalette()
 
 const drawerStack: ReturnType<typeof useDrawerStackStore> = useDrawerStackStore()
+
+const moduleStore: ReturnType<typeof useModuleStore> = useModuleStore()
 
 const { toggleTheme }: { theme: Ref<AppTheme, AppTheme>; initTheme: () => void; toggleTheme: () => void } =
   useAppTheme()
@@ -104,10 +107,13 @@ const activeIndex: Ref<number> = ref(0)
 const searchInput: Ref<HTMLInputElement | null> = ref(null)
 const resultsContainer: Ref<HTMLDivElement | null> = ref(null)
 
-/** Cached data sources (loaded on first open). */
+/** Cached data sources: the prospects loaded on first open, the open module's campaigns on first open in it. */
 const prospects: Ref<Prospect[]> = ref([])
 const campaigns: Ref<CampaignResponse[]> = ref([])
-const hasLoadedSources: Ref<boolean> = ref(false)
+const hasLoadedProspects: Ref<boolean> = ref(false)
+
+/** The module whose campaigns the palette holds; null until they are loaded. */
+const campaignsModuleKey: Ref<string | null> = ref(null)
 
 const modulePages: ComputedRef<CommandPalettePage[]> = computed((): CommandPalettePage[] => {
   const menuPages: CommandPalettePage[] = navGroups.value.flatMap(
@@ -351,21 +357,40 @@ function runItem(item: CommandPaletteAction): void {
 }
 
 /**
- * Load the dynamic sources once (prospects + campaigns), errors ignored.
+ * Load the dynamic sources (prospects + the open module's campaigns), errors ignored.
  * @returns Resolves when both fetches settled.
  */
 async function loadSources(): Promise<void> {
-  if (hasLoadedSources.value) return
-  hasLoadedSources.value = true
-  const [prospectsResult, campaignsResult]: [Prospect[], CampaignResponse[]] = await Promise.all([
-    ProspectsService.listProspects().catch((): Prospect[] => []),
-    CampaignService.list(0, 200).then(
-      (response: { campaigns: CampaignResponse[] }): CampaignResponse[] => response.campaigns,
-      (): CampaignResponse[] => [],
-    ),
-  ])
-  prospects.value = prospectsResult
-  campaigns.value = campaignsResult
+  await Promise.all([loadProspects(), loadCampaigns()])
+}
+
+/**
+ * Load the prospects once, errors ignored.
+ * @returns Resolves when the fetch settled.
+ */
+async function loadProspects(): Promise<void> {
+  if (hasLoadedProspects.value) return
+  hasLoadedProspects.value = true
+  prospects.value = await ProspectsService.listProspects().catch((): Prospect[] => [])
+}
+
+/**
+ * Load the open module's campaigns once, errors ignored; an answer that comes back once another module is open is
+ * dropped.
+ * @returns Resolves when the fetch settled.
+ */
+async function loadCampaigns(): Promise<void> {
+  const moduleKey: string = moduleStore.activeKey
+  if (campaignsModuleKey.value === moduleKey) return
+  campaignsModuleKey.value = moduleKey
+  const moduleCampaigns: CampaignResponse[] = await CampaignService.list({ limit: 200, moduleKey }).then(
+    (response: CampaignListResponse): CampaignResponse[] => response.campaigns,
+    (): CampaignResponse[] => [],
+  )
+
+  if (moduleKey !== moduleStore.activeKey) return
+
+  campaigns.value = moduleCampaigns
 }
 
 /**
@@ -429,6 +454,16 @@ watch(isOpen, (open: boolean): void => {
 watch(query, (): void => {
   activeIndex.value = 0
 })
+
+// The campaigns searched are the open module's: those of the module left are forgotten.
+watch(
+  (): string => moduleStore.activeKey,
+  (): void => {
+    campaigns.value = []
+    campaignsModuleKey.value = null
+    if (isOpen.value) void loadCampaigns()
+  },
+)
 
 onMounted((): void => {
   window.addEventListener('keydown', handleGlobalKeydown, { capture: true })

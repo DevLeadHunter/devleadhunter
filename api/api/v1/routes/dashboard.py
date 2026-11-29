@@ -36,6 +36,7 @@ from schemas.dashboard import (
 )
 from services.auth_service import get_current_active_user
 from services.behavior_service import behavior_service
+from services.campaign_module_service import campaign_module_service
 from services.city_geocoding_service import city_geocoding_service
 from services.order_service import order_service
 from services.organization_service import organization_service
@@ -80,7 +81,11 @@ async def dashboard_stats(
     )
     campaigns_active = _count(
         db,
-        select(Campaign.id).where(Campaign.user_id == uid, Campaign.status == CampaignStatus.ACTIVE.value),
+        select(Campaign.id).where(
+            Campaign.user_id == uid,
+            Campaign.status == CampaignStatus.ACTIVE.value,
+            Campaign.id.in_(campaign_module_service.campaign_ids_of_module(db, uid, WEBSITES_MODULE_KEY)),
+        ),
     )
 
     def _email_count(column) -> int:

@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import type { ComputedRef, Ref } from 'vue'
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import type {
   CampaignCreatePayload,
   CampaignDetailResponse,
@@ -11,10 +11,13 @@ import type {
   CampaignUpdatePayload,
 } from '~/services/campaignService'
 import { CampaignService } from '~/services/campaignService'
-/** Pinia store for campaign CRUD and prospect membership. */
+import { useModuleStore } from '~/stores/moduleStore'
+/** Pinia store for the open module's campaigns: CRUD and prospect membership. */
 // Pinia ne fournit pas de type nommé pour un store : TypeScript l'élide, il est inécrivable.
 // eslint-disable-next-line @typescript-eslint/typedef
 export const useCampaignsStore = defineStore('campaigns', () => {
+  const moduleStore: ReturnType<typeof useModuleStore> = useModuleStore()
+
   // State
   const campaigns: Ref<CampaignResponse[]> = ref([])
   const currentCampaign: Ref<CampaignDetailResponse | null> = ref(null)
@@ -39,25 +42,36 @@ export const useCampaignsStore = defineStore('campaigns', () => {
   )
 
   /**
-   * Fetch all campaigns for the user
+   * Fetch the campaigns of the open module; an answer that comes back once another module is open is dropped.
    * @param [status] - Optional status filter (draft, active, completed)
    * @returns Promise that resolves when fetch is complete
    * @throws If fetch fails
    */
   async function fetchCampaigns(status?: CampaignStatus): Promise<void> {
+    const moduleKey: string = moduleStore.activeKey
     try {
       isLoading.value = true
       error.value = null
 
-      const response: CampaignListResponse = await CampaignService.list(0, 1000, status)
+      const response: CampaignListResponse = await CampaignService.list({ limit: 1000, status, moduleKey })
+
+      if (moduleKey !== moduleStore.activeKey) {
+        return
+      }
+
       campaigns.value = response.campaigns
       upcomingSends7d.value = response.upcoming_sends_7d ?? 0
     } catch (err) {
+      if (moduleKey !== moduleStore.activeKey) {
+        return
+      }
       error.value = err instanceof Error ? err.message : 'Échec du chargement des campagnes'
       campaigns.value = []
       throw err
     } finally {
-      isLoading.value = false
+      if (moduleKey === moduleStore.activeKey) {
+        isLoading.value = false
+      }
     }
   }
 
@@ -117,8 +131,9 @@ export const useCampaignsStore = defineStore('campaigns', () => {
 
       const campaign: CampaignDetailResponse = await CampaignService.create(data)
 
-      // Add to campaigns list
-      campaigns.value.unshift(campaign)
+      if (campaign.module_key === moduleStore.activeKey) {
+        campaigns.value.unshift(campaign)
+      }
 
       return campaign
     } catch (err) {
@@ -265,6 +280,17 @@ export const useCampaignsStore = defineStore('campaigns', () => {
   function getCampaignById(id: number): CampaignResponse | undefined {
     return campaigns.value.find((campaign: CampaignResponse) => campaign.id === id)
   }
+
+  // The list is the open module's: the campaigns of the module left are forgotten, never shown in the next one.
+  watch(
+    (): string => moduleStore.activeKey,
+    (): void => {
+      campaigns.value = []
+      upcomingSends7d.value = 0
+      isLoading.value = false
+      error.value = null
+    },
+  )
 
   return {
     // State

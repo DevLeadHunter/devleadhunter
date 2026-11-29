@@ -499,7 +499,7 @@ function openDrawer(log: EmailLog): void {
  */
 async function loadCampaignLabels(): Promise<void> {
   try {
-    const campaignsRes: CampaignListResponse = await CampaignService.list(0, 200)
+    const campaignsRes: CampaignListResponse = await CampaignService.list({ limit: 200 })
     campaigns.value = campaignsRes.campaigns
   } catch (err: unknown) {
     console.error('[Suivi des emails] Campagnes indisponibles, la liste reste consultable :', err)

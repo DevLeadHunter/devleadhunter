@@ -4,12 +4,14 @@ Campaign service for managing email campaigns.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from typing import TYPE_CHECKING
 
 from fastapi import HTTPException, status
 from sqlalchemy import func as sa_func
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
+from core.product_modules.contract import WEBSITES_MODULE_KEY
 from models.campaign import Campaign, CampaignStatus, campaign_prospects
 from models.email_log import EmailLog
 from models.prospect_db import ProspectDB
@@ -21,6 +23,7 @@ from schemas.campaign import (
 )
 from services.activity_log_service import CATEGORY_CAMPAIGN, STATUS_INFO, activity_log_service
 from services.email_log_stats import aggregate_email_log_counts, compute_engagement_rates
+from services.product_module_service import product_module_service
 
 if TYPE_CHECKING:
     from services.campaign_queue_service import EnqueueResult
@@ -67,6 +70,8 @@ class CampaignService:
             ab_template_id_b=campaign_data.ab_template_id_b,
             send_delay_minutes=campaign_data.send_delay_minutes,
             max_emails_per_day=campaign_data.max_emails_per_day,
+            created_from_module_key=product_module_service.enabled_key(db, campaign_data.module_key)
+            or WEBSITES_MODULE_KEY,
         )
         db.add(campaign)
 
@@ -132,7 +137,13 @@ class CampaignService:
         return campaign
 
     def list_campaigns(
-        self, db: Session, user_id: int, skip: int = 0, limit: int = 100, status: str | None = None
+        self,
+        db: Session,
+        user_id: int,
+        skip: int = 0,
+        limit: int = 100,
+        status: str | None = None,
+        campaign_ids: Collection[int] | None = None,
     ) -> tuple[list[Campaign], int]:
         """
         List campaigns for a user.
@@ -143,17 +154,26 @@ class CampaignService:
             skip: Number of records to skip
             limit: Maximum number of records to return
             status: Filter by status (optional)
+            campaign_ids: Keep only these campaigns (a module's); None keeps every campaign
 
         Returns:
-            Tuple of (campaigns list, total count)
+            Tuple of (campaigns list, total count), each campaign with its follow-up steps loaded
         """
         query = db.query(Campaign).filter(Campaign.user_id == user_id)
 
         if status:
             query = query.filter(Campaign.status == status)
+        if campaign_ids is not None:
+            query = query.filter(Campaign.id.in_(campaign_ids))
 
         total = query.count()
-        campaigns = query.order_by(Campaign.created_at.desc()).offset(skip).limit(limit).all()
+        campaigns = (
+            query.options(selectinload(Campaign.follow_ups))
+            .order_by(Campaign.created_at.desc())
+            .offset(skip)
+            .limit(limit)
+            .all()
+        )
 
         return campaigns, total
 
@@ -403,7 +423,9 @@ class CampaignService:
 
         return campaign
 
-    def get_prospect_campaign_memberships(self, db: Session, user_id: int) -> dict[int, list[dict[str, object]]]:
+    def get_prospect_campaign_memberships(
+        self, db: Session, user_id: int, campaign_ids: Collection[int] | None = None
+    ) -> dict[int, list[dict[str, object]]]:
         """
         Map each of the user's prospects to the campaigns it already belongs to (id + name).
 
@@ -414,17 +436,19 @@ class CampaignService:
         Args:
             db: Database session.
             user_id: Owner of the campaigns.
+            campaign_ids: Name only these campaigns (a module's); None names every campaign.
 
         Returns:
             ``{prospect_id: [{"id": campaign_id, "name": campaign_name}, …]}``.
         """
-        rows = (
+        query = (
             db.query(campaign_prospects.c.prospect_id, Campaign.id, Campaign.name)
             .join(Campaign, Campaign.id == campaign_prospects.c.campaign_id)
             .filter(Campaign.user_id == user_id)
-            .order_by(campaign_prospects.c.prospect_id, Campaign.name)
-            .all()
         )
+        if campaign_ids is not None:
+            query = query.filter(Campaign.id.in_(campaign_ids))
+        rows = query.order_by(campaign_prospects.c.prospect_id, Campaign.name).all()
         memberships: dict[int, list[dict[str, object]]] = {}
         for prospect_id, campaign_id, campaign_name in rows:
             memberships.setdefault(prospect_id, []).append({"id": campaign_id, "name": campaign_name})

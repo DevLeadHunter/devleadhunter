@@ -18,6 +18,7 @@ import asyncio
 import time
 import uuid
 from collections import defaultdict
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
@@ -165,17 +166,29 @@ class CampaignResultsService:
             self._results_cache[cache_key] = (time.monotonic() + self._RESULTS_TTL_SECONDS, response)
             return response
 
-    async def build_benchmarks(self, db: Session, user_id: int) -> CampaignBenchmarksResponse:
+    async def build_benchmarks(
+        self, db: Session, user_id: int, *, campaign_ids: Collection[int] | None = None
+    ) -> CampaignBenchmarksResponse:
         """
-        Return the stage counts of every campaign of the user, email or SMS, that sent a first message, cached ten minutes.
+        Return the stage counts of the user's campaigns, email or SMS, that sent a first message, cached ten minutes.
 
         Args:
             db: Active database session.
             user_id: Owner of the campaigns.
+            campaign_ids: Compare only these campaigns (a module's); None compares every campaign.
 
         Returns:
             One benchmark per campaign, most recently started first.
         """
+        benchmarks: CampaignBenchmarksResponse = await self._every_benchmark(db, user_id)
+        if campaign_ids is None:
+            return benchmarks
+        return CampaignBenchmarksResponse(
+            campaigns=[benchmark for benchmark in benchmarks.campaigns if benchmark.campaign_id in campaign_ids]
+        )
+
+    async def _every_benchmark(self, db: Session, user_id: int) -> CampaignBenchmarksResponse:
+        """The stage counts of every campaign of the user that sent a first message, cached ten minutes."""
         cached = self._fresh_benchmarks(user_id)
         if cached is not None:
             return cached
