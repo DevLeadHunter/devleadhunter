@@ -31,7 +31,7 @@ class Notification(Base):
         url: In-app deep link opened on click.
         payload: What a product module's notification is about (its site, its missions), for its detail page.
         attachments: The screenshots taken for the detail page, by case of the notification.
-        decisions: The owner's « no email » decisions, by case of the notification.
+        decisions: The owner's answer on each case of the notification: no email, sent, or planned for later.
         email_drafts: The email written for each case, kept until it leaves, so reopening it never writes it again.
         read_at: When the user read it (NULL = unread).
         created_at: Creation timestamp.

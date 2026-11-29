@@ -1,9 +1,10 @@
 """
 Scheduled emails — write a message now, let the worker send it at the chosen time.
 
-The send itself replays the immediate path (``conversation_service.send_reply``),
-so a scheduled answer keeps the signature, the inbox BCC copy, the thread headers
-and the reply capture of an answer sent on the spot.
+The send itself replays the immediate path (``conversation_service.send_reply`` for
+an answer, the notification's module for a notification's email), so a scheduled
+answer keeps the signature, the inbox BCC copy, the thread headers and the reply
+capture of an answer sent on the spot.
 
 A prospect who replies before the planned time does NOT cancel the send: the user
 wrote the message and decides, the conversation only flags it.
@@ -29,6 +30,11 @@ from services.notification_service import notification_service
 logger = logging.getLogger(__name__)
 
 KIND_CONVERSATION_REPLY: str = "conversation_reply"
+KIND_NOTIFICATION_EMAIL: str = "notification_email"
+_FAILURE_EVENTS: dict[str, str] = {
+    KIND_CONVERSATION_REPLY: "email_scheduled_reply_failed",
+    KIND_NOTIFICATION_EMAIL: "email_scheduled_notification_failed",
+}
 
 _MINIMUM_DELAY: timedelta = timedelta(minutes=1)
 _MAXIMUM_DELAY: timedelta = timedelta(days=90)
@@ -139,6 +145,53 @@ class ScheduledEmailService:
         db.refresh(row)
         return row
 
+    def schedule_notification_email(
+        self,
+        db: Session,
+        *,
+        user_id: int,
+        notification_id: int,
+        case_key: str,
+        recipient_email: str,
+        subject: str,
+        body_text: str,
+        scheduled_at: datetime,
+    ) -> ScheduledEmail:
+        """
+        Plan the email of a notification's case, sent through the notification's module.
+
+        Args:
+            db: Active database session.
+            user_id: Owner of the notification.
+            notification_id: The notification.
+            case_key: The case of the notification the email answers.
+            recipient_email: Where the email goes.
+            subject: The subject as written.
+            body_text: The text as written, paragraphs separated by a blank line.
+            scheduled_at: When to send it.
+
+        Returns:
+            The planned row.
+
+        Raises:
+            ScheduledEmailError: Empty message or invalid time.
+        """
+        row = ScheduledEmail(
+            user_id=user_id,
+            kind=KIND_NOTIFICATION_EMAIL,
+            notification_id=notification_id,
+            case_key=case_key,
+            recipient_email=recipient_email,
+            subject=subject,
+            body_text=self._validate_body(body_text),
+            scheduled_at=self._validate_moment(scheduled_at),
+            status=ScheduledEmailStatus.PENDING.value,
+        )
+        db.add(row)
+        db.commit()
+        db.refresh(row)
+        return row
+
     def update(
         self,
         db: Session,
@@ -219,6 +272,7 @@ class ScheduledEmailService:
         """
         query = select(ScheduledEmail).where(
             ScheduledEmail.user_id == user_id,
+            ScheduledEmail.kind == KIND_CONVERSATION_REPLY,
             ScheduledEmail.status.in_(_VISIBLE_STATUSES),
         )
         if prospect_id is not None:
@@ -271,13 +325,20 @@ class ScheduledEmailService:
     async def _send_claimed(self, db: Session, row: ScheduledEmail) -> dict[str, Any]:
         """Send a claimed row through the immediate path and record the outcome."""
         from services.conversation_service import conversation_service
+        from services.notification_detail_service import notification_detail_service
 
         result: dict[str, Any]
-        if row.kind != KIND_CONVERSATION_REPLY or row.reply_id is None:
+        is_conversation_reply: bool = row.kind == KIND_CONVERSATION_REPLY and row.reply_id is not None
+        if not is_conversation_reply and row.kind != KIND_NOTIFICATION_EMAIL:
             result = {"success": False, "error": "Type d'envoi inconnu"}
         else:
             try:
-                result = await conversation_service.send_reply(db, row.user_id, row.reply_id, row.body_html)
+                if row.kind == KIND_NOTIFICATION_EMAIL:
+                    result = await notification_detail_service.send_scheduled_email(db, row)
+                else:
+                    result = await conversation_service.send_reply(
+                        db, row.user_id, row.reply_id or 0, row.body_html or ""
+                    )
             except Exception as exc:  # the row must never stay stuck in « sending »
                 logger.exception("[ScheduledEmail] send %s crashed", row.id)
                 result = {"success": False, "error": str(exc)}
@@ -300,7 +361,7 @@ class ScheduledEmailService:
             await notification_service.notify_email_event(
                 db,
                 user_id=row.user_id,
-                event_name="email_scheduled_reply_failed",
+                event_name=_FAILURE_EVENTS.get(row.kind, "email_scheduled_reply_failed"),
                 recipient_email=row.recipient_email,
                 prospect_id=row.prospect_id,
             )

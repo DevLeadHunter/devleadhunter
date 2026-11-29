@@ -1,5 +1,10 @@
 type ApiQueryParams = Record<string, string | number | boolean | null | undefined>
 
+export type ApiServerSentEvent = {
+  name: string
+  data: string
+}
+
 /**
  * HTTP client every service goes through: bearer token, JSON encoding, and error unwrapping.
  *
@@ -27,6 +32,59 @@ export class ApiClient {
    */
   static post<T>(endpoint: string, data: unknown): Promise<T> {
     return this.request<T>(endpoint, { method: 'POST', body: JSON.stringify(data) })
+  }
+
+  /**
+   * Send a POST request whose answer is a stream of server-sent events, handing each event over as it arrives.
+   *
+   * @param endpoint - Path starting with `/api/`.
+   * @param data - Request body, JSON-encoded.
+   * @param onEvent - Called with each event, its data left as the JSON text the server wrote.
+   * @param signal - Stops listening; the server is not told and finishes its work.
+   * @returns A promise resolved once the server closes the stream.
+   * @throws Error carrying the API `detail` message when the status is not ok.
+   */
+  static async postEventStream(
+    endpoint: string,
+    data: unknown,
+    onEvent: (event: ApiServerSentEvent) => void,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const userStore: ReturnType<typeof useUserStore> = useUserStore()
+    const config: ReturnType<typeof useRuntimeConfig> = useRuntimeConfig()
+
+    const response: Response = await fetch(`${config.public.apiBase}${endpoint}`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+      signal,
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'text/event-stream',
+        ...(userStore.token && { Authorization: `Bearer ${userStore.token}` }),
+      },
+    })
+
+    if (!response.ok || response.body === null) {
+      throw new Error(await this.readErrorMessage(response))
+    }
+
+    const reader: ReadableStreamDefaultReader<Uint8Array> = response.body.getReader()
+    const decoder: TextDecoder = new TextDecoder()
+    let unreadText: string = ''
+    let isStreamOpen: boolean = true
+    while (isStreamOpen) {
+      const chunk: ReadableStreamReadResult<Uint8Array> = await reader.read()
+      isStreamOpen = !chunk.done
+      unreadText += decoder.decode(chunk.value, { stream: isStreamOpen })
+      const eventBlocks: string[] = unreadText.split('\n\n')
+      unreadText = eventBlocks.pop() ?? ''
+      eventBlocks.forEach((eventBlock: string): void => {
+        const event: ApiServerSentEvent | null = this.readServerSentEvent(eventBlock)
+        if (event !== null) {
+          onEvent(event)
+        }
+      })
+    }
   }
 
   /**
@@ -116,6 +174,25 @@ export class ApiClient {
     } catch {
       return text as T
     }
+  }
+
+  /**
+   * Read one server-sent event: its `event:` name and its `data:` lines; comments and empty blocks give nothing.
+   *
+   * @param eventBlock - The lines of one event, without the blank line that ends it.
+   * @returns The event, or null when the block carries no data.
+   */
+  private static readServerSentEvent(eventBlock: string): ApiServerSentEvent | null {
+    let name: string = 'message'
+    const dataLines: string[] = []
+    eventBlock.split('\n').forEach((line: string): void => {
+      if (line.startsWith('event:')) {
+        name = line.slice('event:'.length).trim()
+      } else if (line.startsWith('data:')) {
+        dataLines.push(line.slice('data:'.length).trimStart())
+      }
+    })
+    return dataLines.length > 0 ? { name, data: dataLines.join('\n') } : null
   }
 
   /**

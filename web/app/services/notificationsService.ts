@@ -2,6 +2,7 @@
  * Notifications service — HTTP client for Web Push (VAPID) subscription + test.
  * @module services/notificationsService
  */
+import type { ApiServerSentEvent } from './api'
 import { ApiClient } from './api'
 
 /** Public VAPID key and whether push is configured server-side. */
@@ -86,7 +87,7 @@ export type NotificationCaseScreenshots = {
   failure: string | null
 }
 
-export type NotificationCaseEmailStatus = 'available' | 'unavailable' | 'sent' | 'declined'
+export type NotificationCaseEmailStatus = 'available' | 'unavailable' | 'scheduled' | 'sent' | 'declined'
 
 export type NotificationCaseEmail = {
   status: NotificationCaseEmailStatus
@@ -127,9 +128,36 @@ export type NotificationEmailDraft = {
   signature_name: string | null
 }
 
+export type NotificationEmailDraftRecipient = {
+  recipient_email: string
+  recipient_name: string
+  signature_name: string | null
+}
+
+export type NotificationEmailDraftProgress = {
+  subject: string
+  body: string
+}
+
+export type NotificationEmailDraftFailure = {
+  detail: string
+}
+
+export type NotificationEmailDraftListeners = {
+  onRecipient: (recipient: NotificationEmailDraftRecipient) => void
+  onProgress: (progress: NotificationEmailDraftProgress) => void
+  onDraft: (draft: NotificationEmailDraft) => void
+}
+
+export type NotificationEmailSendTime = {
+  suggested_send_at: string | null
+  suggested_label: string | null
+}
+
 export type NotificationEmailToSend = {
   subject: string
   body: string
+  send_at?: string | null
 }
 
 export type NotificationEmailSent = {
@@ -208,23 +236,57 @@ export class NotificationsService {
   }
 
   /**
-   * The email of a case, to read it again before it leaves: the one already written, else one the AI writes.
+   * Follow the email of a case while the AI writes it; the one already written comes at once.
    *
    * @param id - The notification id.
    * @param caseKey - The case.
    * @param shouldRewrite - True to have the AI write it again, the kept one replaced.
-   * @returns The recipient, the subject, the text and the signature it carries.
+   * @param listeners - Told who it goes to, the text as it grows, then the email to read again.
+   * @param signal - Stops following; the AI still finishes the email, which is kept.
+   * @returns A promise resolved once the email is written.
+   * @throws Error with the reason in French when no email could be written.
    */
-  static async draftCaseEmail(
+  static async followCaseEmailDraft(
     id: number,
     caseKey: string,
-    shouldRewrite: boolean = false,
-  ): Promise<NotificationEmailDraft> {
+    shouldRewrite: boolean,
+    listeners: NotificationEmailDraftListeners,
+    signal: AbortSignal,
+  ): Promise<void> {
     const rewriteQuery: string = shouldRewrite ? '?rewrite=true' : ''
-    return ApiClient.post<NotificationEmailDraft>(
-      `/api/v1/notifications/${id}/cases/${encodeURIComponent(caseKey)}/email-draft${rewriteQuery}`,
+    const failures: NotificationEmailDraftFailure[] = []
+    await ApiClient.postEventStream(
+      `/api/v1/notifications/${id}/cases/${encodeURIComponent(caseKey)}/email-draft/stream${rewriteQuery}`,
       {},
+      (event: ApiServerSentEvent): void => {
+        if (event.name === 'recipient') {
+          const recipient: NotificationEmailDraftRecipient = JSON.parse(event.data)
+          listeners.onRecipient(recipient)
+        } else if (event.name === 'progress') {
+          const progress: NotificationEmailDraftProgress = JSON.parse(event.data)
+          listeners.onProgress(progress)
+        } else if (event.name === 'draft') {
+          const draft: NotificationEmailDraft = JSON.parse(event.data)
+          listeners.onDraft(draft)
+        } else if (event.name === 'failure') {
+          const failure: NotificationEmailDraftFailure = JSON.parse(event.data)
+          failures.push(failure)
+        }
+      },
+      signal,
     )
+    if (failures.length > 0) {
+      throw new Error(failures[0]?.detail)
+    }
+  }
+
+  /**
+   * When to send a case's email instead of now: the next morning at 9, past 8 pm, a Sunday or a public holiday.
+   *
+   * @returns The time to propose and how to say it, both null when now is a good time.
+   */
+  static async getEmailSendTime(): Promise<NotificationEmailSendTime> {
+    return ApiClient.get<NotificationEmailSendTime>('/api/v1/notifications/email-send-time')
   }
 
   /**
@@ -240,12 +302,12 @@ export class NotificationsService {
   }
 
   /**
-   * Send the email of a case as it was kept.
+   * Send the email of a case as it was kept, now or at the time accepted (`send_at`).
    *
    * @param id - The notification id.
    * @param caseKey - The case.
-   * @param email - The subject and the text.
-   * @returns What left.
+   * @param email - The subject, the text, and when to send them.
+   * @returns What left, or when it will leave.
    */
   static async sendCaseEmail(
     id: number,
@@ -267,6 +329,17 @@ export class NotificationsService {
    */
   static async declineCaseEmail(id: number, caseKey: string): Promise<void> {
     await ApiClient.put(`/api/v1/notifications/${id}/cases/${encodeURIComponent(caseKey)}/decline`, {})
+  }
+
+  /**
+   * Call off the email planned for later on a case; the case offers its email again, as it was kept.
+   *
+   * @param id - The notification id.
+   * @param caseKey - The case.
+   * @returns Nothing.
+   */
+  static async cancelScheduledCaseEmail(id: number, caseKey: string): Promise<void> {
+    await ApiClient.delete(`/api/v1/notifications/${id}/cases/${encodeURIComponent(caseKey)}/scheduled-email`)
   }
 
   /**

@@ -1,9 +1,11 @@
 """
 Scheduled email model — a message written now, sent later by the worker.
 
-First use: answering a prospect's reply from the conversation drawer at a chosen
-time (``kind = conversation_reply``). The row keeps everything the send needs, so
-the worker replays the exact same path as an immediate answer.
+Two uses: answering a prospect's reply from the conversation drawer at a chosen
+time (``kind = conversation_reply``), and the email of a product module's
+notification, sent the next morning (``kind = notification_email``). The row keeps
+everything the send needs, so the worker replays the exact same path as an
+immediate send.
 """
 
 from datetime import datetime
@@ -21,11 +23,15 @@ class ScheduledEmail(Base):
     Attributes:
         id: Unique identifier
         user_id: Owner (the sender)
-        kind: What the send is (``conversation_reply`` for now)
+        kind: What the send is: ``conversation_reply`` or ``notification_email``
         reply_id: The prospect reply being answered (conversation replies)
+        notification_id: The notification whose case the email answers (notification emails)
+        case_key: The case of that notification (notification emails)
         prospect_id: Prospect the email goes to, when known
         recipient_email: Address the email goes to
-        body_html: The message as written, without signature (added at send time)
+        subject: The subject as written (notification emails; a reply keeps its thread's)
+        body_html: The message as written, without signature (added at send time), for conversation replies
+        body_text: The text as written, paragraphs separated by a blank line (notification emails)
         scheduled_at: Planned send time (naive UTC)
         status: ``pending`` / ``sending`` / ``sent`` / ``failed`` / ``cancelled``
         email_log_id: The EmailLog created by the actual send
@@ -42,9 +48,13 @@ class ScheduledEmail(Base):
     user_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
     kind: Mapped[str] = mapped_column(String(32), nullable=False, default="conversation_reply")
     reply_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    notification_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    case_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
     prospect_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     recipient_email: Mapped[str] = mapped_column(String(255), nullable=False)
-    body_html: Mapped[str] = mapped_column(Text, nullable=False)
+    subject: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    body_html: Mapped[str | None] = mapped_column(Text, nullable=True)
+    body_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     scheduled_at: Mapped[datetime] = mapped_column(nullable=False, index=True)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending", index=True)
     email_log_id: Mapped[int | None] = mapped_column(Integer, nullable=True)

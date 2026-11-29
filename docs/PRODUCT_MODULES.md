@@ -40,8 +40,11 @@ chargement est écarté (raison visible sur la page Modules) et le cœur tourne 
   (`services/prospect_email_writer.py`, `NOTIFICATION_EMAIL_MODEL`) ; le module envoie, avec ses propres règles.
   Un cas qui porte un `problem_view` est aussi photographié sur la page que le module construit pour montrer son
   problème (`notification_problem_page`, par exemple les liens cachés d'un site piraté, montrés dans un cadre) : le
-  cœur la dépose dans le bucket le temps de la photo, puis l'efface. Le mail écrit pour un cas est
-  gardé sur la notification (`notifications.email_drafts`) jusqu'à son envoi.
+  cœur la dépose dans le bucket le temps de la photo, puis l'efface. Un module retrouve cette photo pour la montrer
+  ailleurs avec `notification_detail_service.latest_problem_photograph` (la page envoyée au prospect). Le mail écrit
+  pour un cas est gardé sur la notification (`notifications.email_drafts`) jusqu'à son envoi ; Claude l'écrit en tâche
+  de fond, qu'un volet fermé n'arrête pas. Un mail programmé pour plus tard passe par les envois programmés du cœur
+  (`scheduled_emails`, `kind = notification_email`), qui le confient au module à l'heure dite.
 - `api/core/product_modules/registry.py` : découverte par entry point `devleadhunter.product_modules`.
 - `api/services/product_module_service.py` : interrupteurs ; `api/services/campaign_offers.py` : les offres vues par
   le moteur de campagnes ; `api/services/product_module_loop_supervisor.py` : tâches de fond.
@@ -73,12 +76,21 @@ import Base`…) : il tourne toujours avec la racine `api/` du cœur dans le `sy
   title, subtitle, tag, summary, facts, links, evidence, website_url, open_url, screenshots: { status, items,
   failure }, email: { status, recipient_email, refusal, sent_label } }] }` ; `status` des captures : `none`,
   `pending`, `ready`, `failed` ; `view` d'une capture : `problem` (en premier, avec le libellé du module), `desktop`,
-  `mobile` ; `status` du mail : `available`, `unavailable`, `sent`, `declined`.
+  `mobile` ; `status` du mail : `available`, `unavailable`, `scheduled` (`sent_label` dit quand il partira), `sent`,
+  `declined`.
 - `POST /api/v1/notifications/{id}/cases/{case_key}/email-draft` → `{ recipient_email, recipient_name, subject, body,
   is_written_by_model, signature_name }` : le mail déjà écrit, sinon un nouveau ; `?rewrite=true` le fait réécrire.
+  `POST …/email-draft/stream` (mêmes paramètres) suit l'écriture en `text/event-stream` : `recipient`
+  `{ recipient_email, recipient_name, signature_name }`, des `progress` `{ subject, body }` au fil du texte, puis
+  `draft` (le mail ci-dessus, tout de suite quand il est déjà écrit) ou `failure` `{ detail }`.
   `PUT …/email-draft`, corps `{ subject, body }` → 204 : garde les retouches (409 si le mail n'a jamais été écrit).
-  `POST …/email`, corps `{ subject, body }` → `{ sent_label }` ; `PUT …/decline` → 204. Un refus du module répond 409
-  avec sa raison en français.
+  `POST …/email`, corps `{ subject, body, send_at }` → `{ sent_label }` : `send_at` (UTC sans `Z`, facultatif)
+  programme l'envoi ; `PUT …/decline` → 204, et annule un envoi programmé. Un refus du module répond 409 avec sa
+  raison en français.
+  `DELETE …/scheduled-email` → 204 : annule l'envoi programmé, le cas propose de nouveau son mail tel qu'il a été
+  gardé ; 409 si aucun mail n'est programmé, ou s'il part ou est déjà parti.
+- `GET /api/v1/notifications/email-send-time` → `{ suggested_send_at, suggested_label }` : le prochain matin à 9 h
+  (heure de Paris) entre 20 h et 9 h, le dimanche ou un jour férié, sinon les deux à `null`.
 
 ### Contrats qui changent pour le dashboard
 

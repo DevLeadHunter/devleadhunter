@@ -6,7 +6,7 @@ import asyncio
 import io
 import json
 from collections.abc import Iterator
-from datetime import timedelta
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 from typing import Any, ClassVar
 
@@ -38,14 +38,31 @@ from core.product_modules.notification_detail import (
     WrittenProspectEmail,
 )
 from core.product_modules.registry import product_module_registry
-from migrations import add_notification_detail_columns, add_notification_email_drafts_column
+from migrations import (
+    add_notification_detail_columns,
+    add_notification_email_drafts_column,
+    add_scheduled_email_notification_columns,
+)
 from models.email_signature import EmailSignature
 from models.notification import Notification
+from models.scheduled_email import ScheduledEmail
 from models.user import User
+from schemas.notification import (
+    NotificationEmailDraftProgress,
+    NotificationEmailDraftRecipient,
+    NotificationEmailDraftResponse,
+)
 from services.auth_service import get_current_user
-from services.notification_detail_service import NotificationDetailService
-from services.prospect_email_writer import ProspectEmailWriter, ProspectEmailWriting
+from services.notification_detail_service import NotificationDetailService, NotificationEmailDraftEvent
+from services.prospect_email_writer import (
+    PartialEmailAnswer,
+    ProspectEmailProgress,
+    ProspectEmailProgressListener,
+    ProspectEmailWriter,
+    ProspectEmailWriting,
+)
 from services.r2_storage_service import r2_storage
+from services.scheduled_email_service import KIND_CONVERSATION_REPLY, KIND_NOTIFICATION_EMAIL, scheduled_email_service
 from services.site_screenshot_service import SiteScreenshot, SiteScreenshotError, SiteScreenshotService
 
 _CASE_KEY: str = "site-7"
@@ -216,8 +233,14 @@ def emails_written(monkeypatch: pytest.MonkeyPatch) -> list[ProspectEmailBrief]:
     """A writer that numbers the emails it writes; returns the briefs it was handed."""
     briefs: list[ProspectEmailBrief] = []
 
-    async def write(_self: ProspectEmailWriter, brief: ProspectEmailBrief) -> ProspectEmailWriting:
+    async def write(
+        _self: ProspectEmailWriter,
+        brief: ProspectEmailBrief,
+        on_progress: ProspectEmailProgressListener | None = None,
+    ) -> ProspectEmailWriting:
         briefs.append(brief)
+        if on_progress is not None:
+            await on_progress(ProspectEmailProgress(subject=f"Objet {len(briefs)}", body="Bonjour,"))
         email = WrittenProspectEmail(
             subject=f"Objet {len(briefs)}", paragraphs=["Bonjour,", f"Texte {len(briefs)}.", "Bonne journée,"]
         )
@@ -249,7 +272,7 @@ def _detail(service: NotificationDetailService, db: Session, row: Notification) 
 
     async def run() -> dict[str, Any]:
         response = await service.detail(db, row)
-        await asyncio.gather(*list(service._capture_tasks))  # pyright: ignore[reportPrivateUsage]
+        await asyncio.gather(*list(service._background_tasks))  # pyright: ignore[reportPrivateUsage]
         return response.model_dump()
 
     return asyncio.run(run())
@@ -599,6 +622,246 @@ class TestTheOwnerSAnswers:
             asyncio.run(service.draft_email(db, row, _CASE_KEY))
 
 
+def _followed(
+    service: NotificationDetailService, db: Session, row: Notification, case_key: str
+) -> list[NotificationEmailDraftEvent]:
+    """Every step of a case's email as a drawer follows it, the quiet spells left out."""
+
+    async def collect() -> list[NotificationEmailDraftEvent]:
+        return [event async for event in service.open_email_draft(db, row, case_key) if event is not None]
+
+    return asyncio.run(collect())
+
+
+class TestTheEmailWhileItIsWritten:
+    def test_the_email_is_shown_while_claude_writes_it_then_kept(
+        self,
+        db: Session,
+        owner: User,
+        service: NotificationDetailService,
+        fake_module: _FakeModule,
+        emails_written: list[ProspectEmailBrief],
+    ) -> None:
+        row = _notification(db, owner)
+
+        steps: list[NotificationEmailDraftEvent] = _followed(service, db, row, _CASE_KEY)
+
+        db.refresh(row)
+        assert [type(step) for step in steps] == [
+            NotificationEmailDraftRecipient,
+            NotificationEmailDraftProgress,
+            NotificationEmailDraftResponse,
+        ]
+        assert steps[1] == NotificationEmailDraftProgress(subject="Objet 1", body="Bonjour,")
+        assert dict(row.email_drafts or {})[_CASE_KEY]["subject"] == "Objet 1"
+
+    def test_a_drawer_opened_meanwhile_follows_the_same_writing_and_closing_it_never_stops_it(
+        self,
+        db: Session,
+        owner: User,
+        service: NotificationDetailService,
+        fake_module: _FakeModule,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        written_briefs: list[ProspectEmailBrief] = []
+
+        async def slow_write(
+            _self: ProspectEmailWriter,
+            brief: ProspectEmailBrief,
+            on_progress: ProspectEmailProgressListener | None = None,
+        ) -> ProspectEmailWriting:
+            written_briefs.append(brief)
+            await asyncio.sleep(0.05)
+            email = WrittenProspectEmail(subject="Objet", paragraphs=["Bonjour,", "Texte.", "Bonne journée,"])
+            return ProspectEmailWriting(email=email, is_written_by_model=True)
+
+        monkeypatch.setattr(ProspectEmailWriter, "write", slow_write)
+        row = _notification(db, owner)
+
+        async def run() -> NotificationEmailDraftEvent:
+            closed_drawer = service.open_email_draft(db, row, _CASE_KEY)
+            await anext(closed_drawer)
+            await closed_drawer.aclose()
+            open_drawer: list[NotificationEmailDraftEvent] = [
+                event async for event in service.open_email_draft(db, row, _CASE_KEY) if event is not None
+            ]
+            return open_drawer[-1]
+
+        last_step: NotificationEmailDraftEvent = asyncio.run(run())
+
+        db.refresh(row)
+        assert isinstance(last_step, NotificationEmailDraftResponse) and last_step.subject == "Objet"
+        assert len(written_briefs) == 1
+        assert dict(row.email_drafts or {})[_CASE_KEY]["subject"] == "Objet"
+
+
+class TestTheEmailPlannedForLater:
+    @pytest.fixture
+    def worker_sessions(self, engine: Engine, monkeypatch: pytest.MonkeyPatch) -> None:
+        """The scheduled emails' worker opens its sessions on the test's database."""
+        monkeypatch.setattr("services.scheduled_email_service.SessionLocal", sessionmaker(bind=engine))
+
+    @pytest.mark.parametrize(
+        ("now", "expected"),
+        [
+            (datetime(2026, 11, 28, 14, 0), (None, None)),
+            (datetime(2026, 11, 28, 20, 0), (datetime(2026, 11, 30, 8, 0), "lundi 30 novembre à 9 h")),
+            (datetime(2026, 11, 29, 10, 0), (datetime(2026, 11, 30, 8, 0), "lundi 30 novembre à 9 h")),
+            (datetime(2026, 11, 30, 2, 0), (datetime(2026, 11, 30, 8, 0), "lundi 30 novembre à 9 h")),
+            (datetime(2026, 12, 4, 19, 30), (datetime(2026, 12, 5, 8, 0), "samedi 5 décembre à 9 h")),
+            (datetime(2026, 12, 24, 20, 0), (datetime(2026, 12, 26, 8, 0), "samedi 26 décembre à 9 h")),
+        ],
+        ids=["saturday-3-pm", "saturday-9-pm", "sunday", "monday-3-am", "friday-8-30-pm", "christmas-eve-9-pm"],
+    )
+    def test_the_next_morning_is_proposed_only_past_8_pm_on_sundays_and_public_holidays(
+        self, service: NotificationDetailService, now: datetime, expected: tuple[datetime | None, str | None]
+    ) -> None:
+        proposal = service.suggested_send_time(now)
+
+        assert (proposal.suggested_send_at, proposal.suggested_label) == expected
+
+    def test_an_email_planned_for_the_morning_leaves_then_through_the_module(
+        self,
+        db: Session,
+        owner: User,
+        service: NotificationDetailService,
+        fake_module: _FakeModule,
+        worker_sessions: None,
+    ) -> None:
+        fake_module.case = _case(website_url=None)
+        row = _notification(db, owner)
+
+        label: str = asyncio.run(
+            service.send_email(
+                db,
+                row,
+                _CASE_KEY,
+                subject="Objet",
+                body="Bonjour,\n\nTexte.",
+                send_at=naive_utc_now() + timedelta(hours=9),
+            )
+        )
+        planned: dict[str, Any] = _detail(service, db, row)["cases"][0]["email"]
+        scheduled: ScheduledEmail = db.query(ScheduledEmail).one()
+        scheduled.scheduled_at = naive_utc_now() - timedelta(minutes=1)
+        db.commit()
+        asyncio.run(scheduled_email_service.dispatch_due())
+
+        db.refresh(row)
+        db.refresh(scheduled)
+        assert label.startswith("Mail à contact@entreprise.test programmé pour ")
+        assert (planned["status"], planned["sent_label"]) == ("scheduled", label)
+        assert fake_module.sent == [(_CASE_KEY, "Objet", "Bonjour,\n\nTexte.")]
+        assert (scheduled.status, scheduled.kind) == ("sent", KIND_NOTIFICATION_EMAIL)
+        assert dict(row.decisions or {})[_CASE_KEY]["decision"] == "sent"
+
+    def test_a_planned_email_the_module_refuses_offers_to_write_again(
+        self,
+        db: Session,
+        owner: User,
+        service: NotificationDetailService,
+        fake_module: _FakeModule,
+        worker_sessions: None,
+    ) -> None:
+        fake_module.case = _case(website_url=None)
+        row = _notification(db, owner)
+        asyncio.run(
+            service.send_email(
+                db, row, _CASE_KEY, subject="Objet", body="Texte.", send_at=naive_utc_now() + timedelta(hours=9)
+            )
+        )
+        scheduled: ScheduledEmail = db.query(ScheduledEmail).one()
+        scheduled.scheduled_at = naive_utc_now() - timedelta(minutes=1)
+        db.commit()
+        fake_module.send_refusal = "Ce prospect a demandé à ne plus être contacté."
+
+        asyncio.run(scheduled_email_service.dispatch_due())
+
+        db.refresh(scheduled)
+        db.refresh(row)
+        assert (scheduled.status, scheduled.error_message) == (
+            "failed",
+            "Ce prospect a demandé à ne plus être contacté.",
+        )
+        assert _detail(service, db, row)["cases"][0]["email"]["status"] == "available"
+        assert dict(row.email_drafts or {})[_CASE_KEY]["body"] == "Texte."
+
+    def test_no_email_cancels_the_planned_one(
+        self, db: Session, owner: User, service: NotificationDetailService, fake_module: _FakeModule
+    ) -> None:
+        fake_module.case = _case(website_url=None)
+        row = _notification(db, owner)
+        asyncio.run(
+            service.send_email(
+                db, row, _CASE_KEY, subject="Objet", body="Texte.", send_at=naive_utc_now() + timedelta(hours=9)
+            )
+        )
+
+        service.decline(db, row, _CASE_KEY)
+
+        assert db.query(ScheduledEmail).one().status == "cancelled"
+        assert _detail(service, db, row)["cases"][0]["email"]["status"] == "declined"
+
+    def test_cancelling_the_planned_email_offers_it_again_as_it_was_kept(
+        self, db: Session, owner: User, service: NotificationDetailService, fake_module: _FakeModule
+    ) -> None:
+        fake_module.case = _case(website_url=None)
+        row = _notification(db, owner)
+        asyncio.run(
+            service.send_email(
+                db, row, _CASE_KEY, subject="Objet", body="Texte.", send_at=naive_utc_now() + timedelta(hours=9)
+            )
+        )
+
+        service.cancel_scheduled_email(db, row, _CASE_KEY)
+
+        db.refresh(row)
+        assert db.query(ScheduledEmail).one().status == "cancelled"
+        assert _detail(service, db, row)["cases"][0]["email"]["status"] == "available"
+        assert dict(row.email_drafts or {})[_CASE_KEY]["body"] == "Texte."
+
+    def test_an_email_not_planned_or_leaving_is_not_cancelled(
+        self, db: Session, owner: User, service: NotificationDetailService, fake_module: _FakeModule
+    ) -> None:
+        fake_module.case = _case(website_url=None)
+        row = _notification(db, owner)
+        with pytest.raises(NotificationActionError, match="Aucun mail n’est programmé pour ce cas"):
+            service.cancel_scheduled_email(db, row, _CASE_KEY)
+        asyncio.run(
+            service.send_email(
+                db, row, _CASE_KEY, subject="Objet", body="Texte.", send_at=naive_utc_now() + timedelta(hours=9)
+            )
+        )
+        db.query(ScheduledEmail).one().status = "sending"
+        db.commit()
+
+        with pytest.raises(NotificationActionError, match="Le mail est en train de partir"):
+            service.cancel_scheduled_email(db, row, _CASE_KEY)
+
+        assert _detail(service, db, row)["cases"][0]["email"]["status"] == "scheduled"
+
+    def test_a_conversation_never_shows_a_notification_s_planned_email(self, db: Session, owner: User) -> None:
+        for kind in (KIND_CONVERSATION_REPLY, KIND_NOTIFICATION_EMAIL):
+            db.add(
+                ScheduledEmail(
+                    user_id=owner.id,
+                    kind=kind,
+                    recipient_email="contact@entreprise.test",
+                    body_html="<p>Réponse</p>" if kind == KIND_CONVERSATION_REPLY else None,
+                    body_text="Texte." if kind == KIND_NOTIFICATION_EMAIL else None,
+                    scheduled_at=naive_utc_now() + timedelta(hours=1),
+                    status="pending",
+                )
+            )
+        db.commit()
+
+        items: list[dict[str, Any]] = scheduled_email_service.thread_items(
+            db, owner.id, None, "contact@entreprise.test"
+        )
+
+        assert [item["body_html"] for item in items] == ["<p>Réponse</p>"]
+
+
 class TestTheRoutes:
     @pytest.fixture
     def client(self, db: Session, owner: User, background_sessions: None) -> TestClient:
@@ -638,6 +901,52 @@ class TestTheRoutes:
         assert (written["subject"], saved.status_code, reopened["subject"]) == ("Objet 1", 204, "Objet retouché")
         assert (rewritten["subject"], len(emails_written)) == ("Objet 2", 2)
 
+    def test_the_email_streams_as_server_sent_events(
+        self, client: TestClient, db: Session, owner: User, fake_module: _FakeModule, emails_written: list[Any]
+    ) -> None:
+        row = _notification(db, owner)
+
+        response = client.post(f"/notifications/{row.id}/cases/{_CASE_KEY}/email-draft/stream")
+
+        event_names: list[str] = [
+            line[len("event: ") :] for line in response.text.splitlines() if line.startswith("event: ")
+        ]
+        assert (response.status_code, response.headers["content-type"].split(";")[0]) == (200, "text/event-stream")
+        assert response.headers["x-accel-buffering"] == "no"
+        assert event_names == ["recipient", "progress", "draft"]
+
+    def test_a_case_without_email_refuses_the_stream_with_409(
+        self, client: TestClient, db: Session, owner: User, fake_module: _FakeModule
+    ) -> None:
+        row = _notification(db, owner)
+
+        response = client.post(f"/notifications/{row.id}/cases/site-404/email-draft/stream")
+
+        assert (response.status_code, response.json()["detail"]) == (409, "Ce cas n’existe plus.")
+
+    def test_a_planned_email_is_cancelled_once(
+        self, client: TestClient, db: Session, owner: User, fake_module: _FakeModule
+    ) -> None:
+        row = _notification(db, owner)
+        scheduled_email_path: str = f"/notifications/{row.id}/cases/{_CASE_KEY}/scheduled-email"
+        client.post(
+            f"/notifications/{row.id}/cases/{_CASE_KEY}/email",
+            json={
+                "subject": "Objet",
+                "body": "Bonjour,",
+                "send_at": (naive_utc_now() + timedelta(hours=9)).isoformat(),
+            },
+        )
+
+        cancelled = client.delete(scheduled_email_path)
+        cancelled_again = client.delete(scheduled_email_path)
+
+        assert cancelled.status_code == 204
+        assert (cancelled_again.status_code, cancelled_again.json()["detail"]) == (
+            409,
+            "Aucun mail n’est programmé pour ce cas.",
+        )
+
     def test_another_owner_s_notification_is_not_found(
         self, client: TestClient, db: Session, owner: User, fake_module: _FakeModule
     ) -> None:
@@ -659,16 +968,45 @@ class TestTheWriter:
             content=[SimpleNamespace(type="text", text=json.dumps({"subject": subject, "paragraphs": paragraphs}))],
         )
 
-    def _written(self, monkeypatch: pytest.MonkeyPatch, answer: SimpleNamespace, brief: ProspectEmailBrief) -> Any:
-        """What the writer hands back for Claude's answer."""
+    def _written(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        answer: SimpleNamespace,
+        brief: ProspectEmailBrief,
+        shown: list[ProspectEmailProgress] | None = None,
+    ) -> Any:
+        """What the writer hands back for Claude's answer, streamed a few characters at a time."""
         monkeypatch.setattr(settings, "anthropic_api_key", "sk-test")
         writer: ProspectEmailWriter = ProspectEmailWriter()
+        answer_text: str = answer.content[0].text
 
-        async def create_message(**_request: Any) -> SimpleNamespace:
+        async def stream_message(_request: dict[str, Any], on_answer_text: Any) -> SimpleNamespace:
+            for end in range(7, len(answer_text) + 7, 7):
+                await on_answer_text(answer_text[:end])
             return answer
 
-        monkeypatch.setattr(writer, "_create_message", create_message)
-        return asyncio.run(writer.write(brief))
+        async def show(progress: ProspectEmailProgress) -> None:
+            if shown is not None:
+                shown.append(progress)
+
+        monkeypatch.setattr(writer, "_stream_message", stream_message)
+        return asyncio.run(writer.write(brief, on_progress=show))
+
+    def test_the_email_is_shown_while_claude_writes_it(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        shown: list[ProspectEmailProgress] = []
+        answer = self._answer(
+            "Le cadenas de votre site",
+            ["Bonjour !", f"La correction coûte 90 € — une fois. {_PAGE_LINK}", "Bonne journée,"],
+        )
+
+        self._written(monkeypatch, answer, _brief(), shown)
+
+        assert shown[0] == ProspectEmailProgress(subject="L", body="")
+        assert shown[-1] == ProspectEmailProgress(
+            subject="Le cadenas de votre site",
+            body=f"Bonjour.\n\nLa correction coûte 90 €, une fois. {_PAGE_LINK}\n\nBonne journée,",
+        )
+        assert len(set(shown)) == len(shown)
 
     def test_claude_s_email_is_kept_its_punctuation_brought_back_to_the_rules(
         self, monkeypatch: pytest.MonkeyPatch
@@ -714,6 +1052,23 @@ class TestTheWriter:
         answer = self._answer("Objet", ["Bonjour,", "Texte", "Bonne journée,"], stop_reason="refusal")
 
         assert self._written(monkeypatch, answer, _brief()).is_written_by_model is False
+
+    @pytest.mark.parametrize(
+        ("answer_text", "expected"),
+        [
+            ('{"subj', ("", [])),
+            ('{"subject": "Le cad', ("Le cad", [])),
+            ('{"subject": "Le cadenas", "paragraphs": ["Bonjour,", "Je su', ("Le cadenas", ["Bonjour,", "Je su"])),
+            ('{"subject": "Un \\"vrai\\" site", "paragraphs": [', ('Un "vrai" site', [])),
+            ('{"subject": "Caf\\u00e9 \\u00e', ("Café ", [])),
+            ('{"subject": "Ligne\\', ("Ligne", [])),
+        ],
+        ids=["no-value-yet", "subject-cut", "paragraph-cut", "escaped-quotes", "cut-unicode-escape", "cut-escape"],
+    )
+    def test_an_answer_cut_anywhere_reads_as_the_email_written_so_far(
+        self, answer_text: str, expected: tuple[str, list[str]]
+    ) -> None:
+        assert PartialEmailAnswer.read(answer_text) == expected
 
 
 class TestTheScreenshots:
@@ -836,3 +1191,57 @@ def test_the_migration_adds_the_email_drafts_column_once() -> None:
     add_notification_email_drafts_column.run_migration(engine)
 
     assert "email_drafts" in {column["name"] for column in inspect(engine).get_columns("notifications")}
+
+
+def test_the_migration_lets_a_scheduled_email_carry_a_notification_s_email_once() -> None:
+    from sqlalchemy import Text, create_engine
+
+    engine = create_engine("sqlite://")
+    Table(
+        "scheduled_emails",
+        MetaData(),
+        Column("id", Integer, primary_key=True),
+        Column("body_html", Text, nullable=False),
+    ).create(engine)
+
+    add_scheduled_email_notification_columns.run_migration(engine)
+    add_scheduled_email_notification_columns.run_migration(engine)
+
+    assert {column["name"] for column in inspect(engine).get_columns("scheduled_emails")} >= {
+        "notification_id",
+        "case_key",
+        "subject",
+        "body_text",
+    }
+    assert "ix_scheduled_emails_notification_id" in {
+        index["name"] for index in inspect(engine).get_indexes("scheduled_emails")
+    }
+
+
+def test_a_module_finds_the_newest_photograph_of_its_case_s_problem(
+    db: Session, owner: User, service: NotificationDetailService
+) -> None:
+    taken_at: datetime = datetime(2026, 11, 28, 22, 0)
+    _notification(
+        db,
+        owner,
+        attachments={
+            _CASE_KEY: {
+                "status": "ready",
+                "started_at": taken_at.isoformat(),
+                "items": [
+                    {"view": "problem", "url": "https://bucket.example/problem.webp", "full_url": None},
+                    {"view": "desktop", "url": "https://bucket.example/desktop.webp"},
+                ],
+            }
+        },
+    )
+
+    photograph = service.latest_problem_photograph(db, user_id=owner.id, module_key="fake-module", case_key=_CASE_KEY)
+    other_case = service.latest_problem_photograph(db, user_id=owner.id, module_key="fake-module", case_key="site-8")
+
+    assert photograph is not None and (photograph.url, photograph.taken_at) == (
+        "https://bucket.example/problem.webp",
+        taken_at,
+    )
+    assert other_case is None

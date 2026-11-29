@@ -2,10 +2,13 @@
 Web Push notification routes — VAPID key, subscribe/unsubscribe, test.
 """
 
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from core.config import settings
@@ -16,8 +19,12 @@ from models.push_subscription import PushSubscription
 from models.user import User
 from schemas.notification import (
     NotificationDetailResponse,
+    NotificationEmailDraftFailure,
+    NotificationEmailDraftProgress,
+    NotificationEmailDraftRecipient,
     NotificationEmailDraftResponse,
     NotificationEmailSendRequest,
+    NotificationEmailSendTimeResponse,
     NotificationEmailSentResponse,
     NotificationListResponse,
     NotificationOut,
@@ -28,9 +35,34 @@ from schemas.notification import (
 )
 from services import push_service
 from services.auth_service import get_current_user
-from services.notification_detail_service import notification_detail_service
+from services.notification_detail_service import NotificationEmailDraftEvent, notification_detail_service
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
+
+_DRAFT_EVENT_NAMES: dict[type[BaseModel], str] = {
+    NotificationEmailDraftRecipient: "recipient",
+    NotificationEmailDraftProgress: "progress",
+    NotificationEmailDraftResponse: "draft",
+    NotificationEmailDraftFailure: "failure",
+}
+_SERVER_SENT_EVENTS_HEADERS: dict[str, str] = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
+
+
+async def _server_sent_events(events: AsyncIterator[NotificationEmailDraftEvent]) -> AsyncIterator[str]:
+    """
+    The steps of an email being written, as server-sent events; a quiet spell sends a comment so no proxy cuts it.
+
+    Args:
+        events: The steps, None for a quiet spell.
+
+    Returns:
+        The ``text/event-stream`` lines.
+    """
+    async for event in events:
+        if event is None:
+            yield ": keep-alive\n\n"
+            continue
+        yield f"event: {_DRAFT_EVENT_NAMES[type(event)]}\ndata: {event.model_dump_json()}\n\n"
 
 
 def _owned_notification(db: Session, user: User, notification_id: int) -> Notification:
@@ -191,6 +223,20 @@ async def history(
     return NotificationListResponse(items=items, unread_count=unread_count)
 
 
+@router.get("/email-send-time", response_model=NotificationEmailSendTimeResponse)
+async def get_email_send_time(current_user: User = Depends(get_current_user)) -> Any:
+    """
+    When to send a case's email instead of now: the next morning at 9, past 8 pm, on a Sunday or a public holiday.
+
+    Args:
+        current_user: The authenticated user.
+
+    Returns:
+        The time to propose and how to say it, both None when now is a good time to send.
+    """
+    return notification_detail_service.suggested_send_time()
+
+
 @router.get("/{notification_id}", response_model=NotificationOut)
 async def get_notification(
     notification_id: int,
@@ -266,6 +312,46 @@ async def draft_case_email(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error)) from error
 
 
+@router.post("/{notification_id}/cases/{case_key}/email-draft/stream")
+async def stream_case_email_draft(
+    notification_id: int,
+    case_key: str,
+    rewrite: bool = False,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> StreamingResponse:
+    """
+    Follow the email a case of the notification asks for while Claude writes it, as server-sent events.
+
+    Events: ``recipient`` (who it goes to, its signature), ``progress`` (the subject and text so far), then ``draft``
+    (the email to read again, the one already written straight away) or ``failure`` (why none could be written).
+    Closing the stream never stops the writing: the email is kept on the notification.
+
+    Args:
+        notification_id: The notification.
+        case_key: The case.
+        rewrite: True to have it written again, the kept one replaced.
+        current_user: The authenticated user.
+        db: Database session.
+
+    Returns:
+        The ``text/event-stream`` response.
+
+    Raises:
+        HTTPException: 409 when no email can leave for the case, with the reason in French.
+    """
+    row: Notification = _owned_notification(db, current_user, notification_id)
+    try:
+        events: AsyncIterator[NotificationEmailDraftEvent] = notification_detail_service.open_email_draft(
+            db, row, case_key, should_rewrite=rewrite
+        )
+    except NotificationActionError as error:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error)) from error
+    return StreamingResponse(
+        _server_sent_events(events), media_type="text/event-stream", headers=_SERVER_SENT_EVENTS_HEADERS
+    )
+
+
 @router.put("/{notification_id}/cases/{case_key}/email-draft", status_code=status.HTTP_204_NO_CONTENT)
 async def save_case_email_draft(
     notification_id: int,
@@ -303,17 +389,17 @@ async def send_case_email(
     db: Session = Depends(get_db),
 ) -> Any:
     """
-    Send the email of a case as the owner kept it, through the notification's module.
+    Send the email of a case as the owner kept it, through the notification's module, now or at ``send_at``.
 
     Args:
         notification_id: The notification.
         case_key: The case.
-        payload: The subject and the text kept.
+        payload: The subject and the text kept, and when to send them.
         current_user: The authenticated user.
         db: Database session.
 
     Returns:
-        What left.
+        What left, or when it will leave.
 
     Raises:
         HTTPException: 409 when the email cannot leave, with the reason in French.
@@ -321,7 +407,7 @@ async def send_case_email(
     row: Notification = _owned_notification(db, current_user, notification_id)
     try:
         sent_label: str = await notification_detail_service.send_email(
-            db, row, case_key, subject=payload.subject, body=payload.body
+            db, row, case_key, subject=payload.subject, body=payload.body, send_at=payload.send_at
         )
     except NotificationActionError as error:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error)) from error
@@ -350,6 +436,32 @@ async def decline_case_email(
     row: Notification = _owned_notification(db, current_user, notification_id)
     try:
         notification_detail_service.decline(db, row, case_key)
+    except NotificationActionError as error:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error)) from error
+
+
+@router.delete("/{notification_id}/cases/{case_key}/scheduled-email", status_code=status.HTTP_204_NO_CONTENT)
+async def cancel_scheduled_case_email(
+    notification_id: int,
+    case_key: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> None:
+    """
+    Call off the email planned for later on a case; the case offers its email again, as the owner left it.
+
+    Args:
+        notification_id: The notification.
+        case_key: The case.
+        current_user: The authenticated user.
+        db: Database session.
+
+    Raises:
+        HTTPException: 409 when no email is planned on the case, or it already left or is leaving.
+    """
+    row: Notification = _owned_notification(db, current_user, notification_id)
+    try:
+        notification_detail_service.cancel_scheduled_email(db, row, case_key)
     except NotificationActionError as error:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error)) from error
 

@@ -94,6 +94,26 @@
         </div>
       </div>
 
+      <div v-else-if="email.status === 'scheduled'" class="flex flex-col gap-3">
+        <p class="flex items-start gap-2 text-sm text-[var(--app-ink)]">
+          <UIcon name="i-lucide-calendar-clock" class="mt-0.5 h-4 w-4 shrink-0 text-[var(--app-ink-soft)]" />
+          <span class="[overflow-wrap:anywhere]">{{ email.sent_label }}</span>
+        </p>
+        <button
+          type="button"
+          class="app-btn-danger h-11 self-start px-4 @2xl:pointer-fine:h-9"
+          :disabled="props.isCancellingScheduledEmail"
+          @click="emit('cancelScheduledEmail')"
+        >
+          <UIcon
+            :name="props.isCancellingScheduledEmail ? 'i-lucide-loader-circle' : 'i-lucide-x'"
+            class="h-4 w-4"
+            :class="{ 'animate-spin': props.isCancellingScheduledEmail }"
+          />
+          Annuler l'envoi
+        </button>
+      </div>
+
       <p v-else-if="email.status === 'sent'" class="flex items-start gap-2 text-sm text-[var(--app-green)]">
         <UIcon name="i-lucide-circle-check" class="mt-0.5 h-4 w-4 shrink-0" />
         <span class="[overflow-wrap:anywhere]">{{ email.sent_label }}</span>
@@ -138,6 +158,10 @@ const props: UiNotificationCaseCardProps = defineProps({
     default: true,
   },
   isDeclining: {
+    type: Boolean,
+    default: false,
+  },
+  isCancellingScheduledEmail: {
     type: Boolean,
     default: false,
   },

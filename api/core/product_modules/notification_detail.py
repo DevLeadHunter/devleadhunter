@@ -116,6 +116,22 @@ class NotificationProblemView:
 
 
 @dataclass(frozen=True)
+class NotificationProblemPhotograph:
+    """
+    A photograph the core took of a case's problem, which a module may show elsewhere (the page sent to a business).
+
+    Attributes:
+        url: The top of the photographed page.
+        full_url: The whole page, None when only the top is kept.
+        taken_at: When it was taken (naive UTC).
+    """
+
+    url: str
+    full_url: str | None
+    taken_at: datetime
+
+
+@dataclass(frozen=True)
 class NotificationEmailAction:
     """
     Whether an email can leave for a case.

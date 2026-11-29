@@ -32,14 +32,7 @@
           </template>
         </UiDrawerHeader>
 
-        <div v-if="isDrafting" class="flex flex-1 flex-col items-center justify-center gap-3 px-5 text-center">
-          <UiLoader label="Rédaction du mail…" />
-          <p class="max-w-xs text-xs leading-relaxed text-[var(--app-ink-soft)]">
-            L'IA écrit le mail à partir de ce que la notification a relevé. Comptez de dix à vingt secondes.
-          </p>
-        </div>
-
-        <p v-else-if="draftFailureMessage" class="flex-1 px-5 py-6 text-sm text-[var(--app-red)]" role="alert">
+        <p v-if="draftFailureMessage" class="flex-1 px-5 py-6 text-sm text-[var(--app-red)]" role="alert">
           {{ draftFailureMessage }}
         </p>
 
@@ -47,31 +40,45 @@
           v-else
           id="notification-email-form"
           class="flex flex-1 flex-col gap-5 overflow-y-auto px-5 py-5"
-          @submit.prevent="send"
+          @submit.prevent="sendOrProposeLater"
         >
           <div class="flex flex-col gap-1.5">
             <span class="app-label">À</span>
-            <p class="text-sm [overflow-wrap:anywhere] text-[var(--app-ink)]">
+            <p class="min-h-5 text-sm [overflow-wrap:anywhere] text-[var(--app-ink)]">
               {{ recipientLabel }}
             </p>
           </div>
 
           <label class="flex flex-col gap-1.5">
             <span class="app-label">Objet</span>
-            <input v-model="subject" type="text" class="app-input h-11 sm:h-9" maxlength="300" required />
+            <input
+              v-model="subject"
+              type="text"
+              class="app-input h-11 sm:h-9"
+              maxlength="300"
+              required
+              :readonly="isDrafting"
+            />
           </label>
 
           <label class="flex flex-1 flex-col gap-1.5">
             <span class="app-label">Message</span>
             <textarea
+              ref="bodyField"
               v-model="body"
               class="app-input min-h-80 flex-1 resize-y py-2 leading-relaxed"
               maxlength="12000"
               required
+              :readonly="isDrafting"
             ></textarea>
           </label>
 
-          <div class="flex flex-col gap-2 text-xs leading-relaxed text-[var(--app-ink-soft)]">
+          <p v-if="isDrafting" class="flex items-center gap-2 text-xs text-[var(--app-ink-soft)]" role="status">
+            <UIcon name="i-lucide-loader-circle" class="h-3.5 w-3.5 shrink-0 animate-spin" />
+            {{ hasWritingStarted ? "L'IA écrit le mail…" : "L'IA lit ce que la notification a relevé…" }}
+          </p>
+
+          <div v-else class="flex flex-col gap-2 text-xs leading-relaxed text-[var(--app-ink-soft)]">
             <p>
               <span v-if="signatureName">Votre signature « {{ signatureName }} » est ajoutée à la fin du mail.</span>
               <span v-else class="text-[var(--app-red)]">
@@ -83,11 +90,63 @@
           </div>
         </form>
 
-        <div v-if="!isDrafting && !draftFailureMessage" class="border-t border-[var(--app-line)] px-5 py-4">
+        <div v-if="!draftFailureMessage" class="border-t border-[var(--app-line)] px-5 py-4">
           <p v-if="sendFailureMessage" class="mb-3 text-xs text-[var(--app-red)]" role="alert">
             {{ sendFailureMessage }}
           </p>
-          <div class="flex flex-col gap-2 sm:flex-row">
+
+          <div v-if="sendTimeProposal" class="flex flex-col gap-3" role="group" aria-labelledby="send-time-question">
+            <div class="flex items-start gap-2.5">
+              <UIcon name="i-lucide-clock" class="mt-0.5 h-4 w-4 shrink-0 text-[var(--app-ink-soft)]" />
+              <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+                <p id="send-time-question" class="text-sm font-medium text-[var(--app-ink)]">
+                  Programmer l'envoi pour {{ sendTimeProposal.suggested_label }} ?
+                </p>
+                <p class="text-xs leading-relaxed text-[var(--app-ink-soft)]">
+                  Le soir, le dimanche ou un jour férié, un mail a moins de chances d'être lu.
+                </p>
+              </div>
+              <button
+                type="button"
+                class="flex h-7 w-7 shrink-0 items-center justify-center rounded text-[var(--app-ink-soft)] transition-colors hover:bg-[var(--app-surface-2)] hover:text-[var(--app-ink)] pointer-coarse:size-11"
+                aria-label="Fermer la proposition"
+                :disabled="isSending"
+                @click="dismissSendTimeProposal"
+              >
+                <UIcon name="i-lucide-x" class="h-4 w-4" />
+              </button>
+            </div>
+            <div class="flex flex-col gap-2 sm:flex-row">
+              <button
+                type="button"
+                class="app-btn-secondary h-11 w-full sm:h-9 sm:flex-1"
+                :disabled="isSending"
+                @click="send(null)"
+              >
+                <UIcon
+                  v-if="isSending && !isSchedulingEmail"
+                  name="i-lucide-loader-circle"
+                  class="h-4 w-4 animate-spin"
+                />
+                Envoyer maintenant
+              </button>
+              <button
+                type="button"
+                class="app-btn-success h-11 w-full sm:h-9 sm:flex-1"
+                :disabled="isSending"
+                @click="send(sendTimeProposal.suggested_send_at)"
+              >
+                <UIcon
+                  :name="isSending && isSchedulingEmail ? 'i-lucide-loader-circle' : 'i-lucide-calendar-clock'"
+                  class="h-4 w-4"
+                  :class="{ 'animate-spin': isSending && isSchedulingEmail }"
+                />
+                Programmer
+              </button>
+            </div>
+          </div>
+
+          <div v-else class="flex flex-col gap-2 sm:flex-row">
             <button type="button" class="app-btn-secondary h-11 w-full sm:h-9 sm:flex-1" @click="emit('close')">
               Annuler
             </button>
@@ -98,9 +157,9 @@
               :disabled="!canSend"
             >
               <UIcon
-                :name="isSending ? 'i-lucide-loader-circle' : 'i-lucide-send'"
+                :name="isSending || isCheckingSendTime ? 'i-lucide-loader-circle' : 'i-lucide-send'"
                 class="h-4 w-4"
-                :class="{ 'animate-spin': isSending }"
+                :class="{ 'animate-spin': isSending || isCheckingSendTime }"
               />
               {{ isSending ? 'Envoi…' : 'Envoyer le mail' }}
             </button>
@@ -115,6 +174,9 @@
 import type { ComputedRef, EmitFn, PropType, Ref } from 'vue'
 import type {
   NotificationEmailDraft,
+  NotificationEmailDraftProgress,
+  NotificationEmailDraftRecipient,
+  NotificationEmailSendTime,
   NotificationEmailSent,
   NotificationEmailToSend,
 } from '~/services/notificationsService'
@@ -124,7 +186,7 @@ import type {
   UiNotificationEmailDrawerEmits,
   UiNotificationEmailDrawerProps,
 } from '~/types/UiNotificationEmailDrawer'
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useToast } from '~/composables/useToast'
 import { NotificationsService } from '~/services/notificationsService'
 
@@ -155,6 +217,7 @@ const emit: EmitFn<UiNotificationEmailDrawerEmits> = defineEmits<UiNotificationE
 
 const toast: UseToastReturn = useToast()
 
+const bodyField: Ref<HTMLTextAreaElement | null> = ref(null)
 const recipientEmail: Ref<string> = ref('')
 const recipientName: Ref<string> = ref('')
 const subject: Ref<string> = ref('')
@@ -164,11 +227,16 @@ const signatureName: Ref<string | null> = ref(null)
 const savedSubject: Ref<string> = ref('')
 const savedBody: Ref<string> = ref('')
 const isDrafting: Ref<boolean> = ref(false)
+const hasWritingStarted: Ref<boolean> = ref(false)
 const isSending: Ref<boolean> = ref(false)
+const isSchedulingEmail: Ref<boolean> = ref(false)
+const isCheckingSendTime: Ref<boolean> = ref(false)
+const sendTimeProposal: Ref<NotificationEmailSendTime | null> = ref(null)
+const hasDismissedSendTimeProposal: Ref<boolean> = ref(false)
 const draftFailureMessage: Ref<string> = ref('')
 const sendFailureMessage: Ref<string> = ref('')
 
-let latestDraftRequestNumber: number = 0
+let draftFollowingController: AbortController | null = null
 let shownDraftCase: UiNotificationEmailDrawerCase | null = null
 let pendingChangesSave: Promise<void> = Promise.resolve()
 
@@ -179,7 +247,12 @@ const recipientLabel: ComputedRef<string> = computed((): string =>
 )
 
 const canSend: ComputedRef<boolean> = computed(
-  (): boolean => !isSending.value && subject.value.trim().length > 0 && body.value.trim().length > 0,
+  (): boolean =>
+    !isDrafting.value &&
+    !isSending.value &&
+    !isCheckingSendTime.value &&
+    subject.value.trim().length > 0 &&
+    body.value.trim().length > 0,
 )
 
 const hasUnsavedChanges: ComputedRef<boolean> = computed(
@@ -187,59 +260,139 @@ const hasUnsavedChanges: ComputedRef<boolean> = computed(
 )
 
 /**
- * Show the email of the case: the one already written, else one the AI writes; on demand, a new one.
- * @param shouldRewrite - True to have the AI write it again, the shown one replaced.
+ * Show the email of the case as the AI writes it: the one already written comes at once; on demand, a new one.
+ * @param shouldRewrite - True to have the AI write it again, the shown one replaced as the new one grows.
  * @returns A promise resolved once the draft is shown, or its failure is.
  */
 async function showDraft(shouldRewrite: boolean): Promise<void> {
-  if (props.notificationId === null) return
+  if (props.notificationId === null) {
+    return
+  }
+
   const draftCase: UiNotificationEmailDrawerCase = { notificationId: props.notificationId, caseKey: props.caseKey }
-  latestDraftRequestNumber += 1
-  const requestNumber: number = latestDraftRequestNumber
+  draftFollowingController?.abort()
+  const following: AbortController = new AbortController()
+  draftFollowingController = following
   shownDraftCase = null
   isDrafting.value = true
+  hasWritingStarted.value = false
   draftFailureMessage.value = ''
   sendFailureMessage.value = ''
+  sendTimeProposal.value = null
+  hasDismissedSendTimeProposal.value = false
+
   try {
     await pendingChangesSave
-    const draft: NotificationEmailDraft = await NotificationsService.draftCaseEmail(
+    await NotificationsService.followCaseEmailDraft(
       draftCase.notificationId,
       draftCase.caseKey,
       shouldRewrite,
+      {
+        onRecipient: (recipient: NotificationEmailDraftRecipient): void => {
+          recipientEmail.value = recipient.recipient_email
+          recipientName.value = recipient.recipient_name
+          signatureName.value = recipient.signature_name
+        },
+        onProgress: (progress: NotificationEmailDraftProgress): void => {
+          hasWritingStarted.value = true
+          subject.value = progress.subject
+          body.value = progress.body
+          scrollMessageToEnd()
+        },
+        onDraft: (draft: NotificationEmailDraft): void => {
+          subject.value = draft.subject
+          body.value = draft.body
+          savedSubject.value = draft.subject
+          savedBody.value = draft.body
+          isWrittenByModel.value = draft.is_written_by_model
+          signatureName.value = draft.signature_name
+          shownDraftCase = draftCase
+        },
+      },
+      following.signal,
     )
-    if (requestNumber !== latestDraftRequestNumber) return
-    recipientEmail.value = draft.recipient_email
-    recipientName.value = draft.recipient_name
-    subject.value = draft.subject
-    body.value = draft.body
-    savedSubject.value = draft.subject
-    savedBody.value = draft.body
-    isWrittenByModel.value = draft.is_written_by_model
-    signatureName.value = draft.signature_name
-    shownDraftCase = draftCase
   } catch (error: unknown) {
-    if (requestNumber !== latestDraftRequestNumber) return
+    if (following.signal.aborted) {
+      return
+    }
+
     draftFailureMessage.value = error instanceof Error ? error.message : "Le mail n'a pas pu être rédigé."
   } finally {
-    if (requestNumber === latestDraftRequestNumber) {
+    if (draftFollowingController === following) {
       isDrafting.value = false
+      draftFollowingController = null
     }
   }
 }
 
 /**
- * Send the email as it stands in the fields, then tell the page.
- * @returns A promise resolved once the email left, or its failure is shown.
+ * Keep the end of the message in sight while the AI writes it.
+ * @returns {void}
  */
-async function send(): Promise<void> {
-  if (props.notificationId === null || !canSend.value) return
+function scrollMessageToEnd(): void {
+  nextTick((): void => {
+    if (bodyField.value) {
+      bodyField.value.scrollTop = bodyField.value.scrollHeight
+    }
+  })
+}
+
+/**
+ * Close the proposal of a later time: the next « Envoyer le mail » sends the email now.
+ */
+function dismissSendTimeProposal(): void {
+  sendTimeProposal.value = null
+  hasDismissedSendTimeProposal.value = true
+}
+
+/**
+ * Send the email now when it is a good time or the proposal was closed, else propose the next morning first.
+ * @returns A promise resolved once the email left, or the proposal is shown.
+ */
+async function sendOrProposeLater(): Promise<void> {
+  if (!canSend.value) {
+    return
+  }
+  if (hasDismissedSendTimeProposal.value) {
+    await send(null)
+    return
+  }
+
+  isCheckingSendTime.value = true
+  sendFailureMessage.value = ''
+  const sendTime: NotificationEmailSendTime | null = await NotificationsService.getEmailSendTime().catch(
+    (): null => null,
+  )
+  isCheckingSendTime.value = false
+
+  if (sendTime?.suggested_send_at) {
+    sendTimeProposal.value = sendTime
+    return
+  }
+
+  await send(null)
+}
+
+/**
+ * Send the email as it stands in the fields, now or at the accepted time, then tell the page.
+ * @param sendAt - When to send it (the time the API proposed), null to send it now.
+ * @returns A promise resolved once the email left or was planned, or its failure is shown.
+ */
+async function send(sendAt: string | null): Promise<void> {
+  if (props.notificationId === null || isSending.value) {
+    return
+  }
+
   isSending.value = true
+  isSchedulingEmail.value = sendAt !== null
   sendFailureMessage.value = ''
   try {
     const sent: NotificationEmailSent = await NotificationsService.sendCaseEmail(props.notificationId, props.caseKey, {
       subject: subject.value.trim(),
       body: body.value.trim(),
+      send_at: sendAt,
     })
+    sendTimeProposal.value = null
     shownDraftCase = null
     toast.success(sent.sent_label)
     emit('sent', sent.sent_label)
@@ -247,6 +400,7 @@ async function send(): Promise<void> {
     sendFailureMessage.value = error instanceof Error ? error.message : "Le mail n'est pas parti."
   } finally {
     isSending.value = false
+    isSchedulingEmail.value = false
   }
 }
 
@@ -278,6 +432,7 @@ watch(
   (): [boolean, number | null, string] => [props.open, props.notificationId, props.caseKey],
   ([isOpen]: [boolean, number | null, string]): void => {
     saveChanges()
+    draftFollowingController?.abort()
     if (!isOpen) return
     recipientEmail.value = ''
     recipientName.value = ''
@@ -290,6 +445,7 @@ watch(
 
 onBeforeUnmount((): void => {
   saveChanges()
+  draftFollowingController?.abort()
 })
 </script>
 

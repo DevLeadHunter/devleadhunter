@@ -131,9 +131,13 @@ class NotificationScreenshotsOut(BaseModel):
 
 
 class NotificationEmailOut(BaseModel):
-    """Where the email of a case stands: it can be written, it cannot (why), it left, or the owner said no."""
+    """
+    Where the email of a case stands: it can be written, it cannot (why), it is planned, it left, or the owner said no.
 
-    status: Literal["available", "unavailable", "sent", "declined"]
+    ``sent_label`` says what left, or when it will leave.
+    """
+
+    status: Literal["available", "unavailable", "scheduled", "sent", "declined"]
     recipient_email: str | None = None
     refusal: str | None = None
     sent_label: str | None = None
@@ -177,11 +181,40 @@ class NotificationEmailDraftResponse(BaseModel):
     signature_name: str | None = None
 
 
+class NotificationEmailDraftRecipient(BaseModel):
+    """Who the email being written goes to, and the signature it will carry."""
+
+    recipient_email: str
+    recipient_name: str
+    signature_name: str | None = None
+
+
+class NotificationEmailDraftProgress(BaseModel):
+    """The email as Claude has written it so far, the last paragraph possibly unfinished."""
+
+    subject: str
+    body: str
+
+
+class NotificationEmailDraftFailure(BaseModel):
+    """Why the email could not be written, in French."""
+
+    detail: str
+
+
+class NotificationEmailSendTimeResponse(BaseModel):
+    """The time to propose for sending a case's email instead of now, both None when now is a good time."""
+
+    suggested_send_at: datetime | None = None
+    suggested_label: str | None = None
+
+
 class NotificationEmailSendRequest(BaseModel):
-    """The email of a case, as the owner kept it."""
+    """The email of a case, as the owner kept it, and when to send it (now when ``send_at`` is None, naive UTC)."""
 
     subject: str = Field(..., min_length=1, max_length=300)
     body: str = Field(..., min_length=1, max_length=12000)
+    send_at: datetime | None = None
 
 
 class NotificationEmailSentResponse(BaseModel):

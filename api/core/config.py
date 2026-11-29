@@ -285,7 +285,7 @@ class Settings(BaseSettings):
         description="Claude model id writing the email offered on a module's notification",
     )
     notification_email_effort: Literal["low", "medium", "high"] = Field(
-        default="medium",
+        default="low",
         alias="NOTIFICATION_EMAIL_EFFORT",
         description="How long Claude thinks before writing that email (low, medium, high)",
     )

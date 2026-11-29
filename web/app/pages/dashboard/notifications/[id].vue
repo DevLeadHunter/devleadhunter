@@ -57,8 +57,10 @@
         :notification-case="notificationCase"
         :should-show-title="notificationCase.title !== detail.notification.title"
         :is-declining="caseKeyBeingDeclined === notificationCase.key"
+        :is-cancelling-scheduled-email="caseKeyWithEmailBeingCancelled === notificationCase.key"
         @write="openEmailPreview(notificationCase)"
         @decline="declineCaseEmail(notificationCase)"
+        @cancel-scheduled-email="cancelScheduledCaseEmail(notificationCase)"
       />
 
       <NuxtLink
@@ -101,6 +103,7 @@ const drawerStack: ReturnType<typeof useDrawerStackStore> = useDrawerStackStore(
 const detail: Ref<NotificationDetail | null> = ref(null)
 const isLoading: Ref<boolean> = ref(true)
 const caseKeyBeingDeclined: Ref<string | null> = ref(null)
+const caseKeyWithEmailBeingCancelled: Ref<string | null> = ref(null)
 
 let screenshotPollTimer: ReturnType<typeof setTimeout> | null = null
 let screenshotPollCount: number = 0
@@ -237,6 +240,28 @@ async function declineCaseEmail(notificationCase: NotificationCase): Promise<voi
     toast.error(error instanceof Error ? error.message : "Votre choix n'a pas pu être enregistré.")
   } finally {
     caseKeyBeingDeclined.value = null
+  }
+}
+
+/**
+ * Call off the email planned for later on a case, then show the page again: the case offers its email again.
+ * @param notificationCase - The case.
+ * @returns A promise resolved once the page shows the case again, or the failure is told.
+ */
+async function cancelScheduledCaseEmail(notificationCase: NotificationCase): Promise<void> {
+  if (caseKeyWithEmailBeingCancelled.value !== null) {
+    return
+  }
+
+  caseKeyWithEmailBeingCancelled.value = notificationCase.key
+  try {
+    await NotificationsService.cancelScheduledCaseEmail(notificationId.value, notificationCase.key)
+    toast.success("Envoi annulé. Le mail reste prêt, vous pouvez l'envoyer quand vous voulez.")
+    await loadDetail()
+  } catch (error: unknown) {
+    toast.error(error instanceof Error ? error.message : "L'envoi n'a pas pu être annulé.")
+  } finally {
+    caseKeyWithEmailBeingCancelled.value = null
   }
 }
 
