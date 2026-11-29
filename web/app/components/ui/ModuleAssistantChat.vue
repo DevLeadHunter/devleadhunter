@@ -109,6 +109,13 @@
               :highlight="exchange.answer.highlight"
             />
 
+            <slot
+              v-if="exchange.answer.email_review !== null"
+              name="email-review"
+              :email-review="exchange.answer.email_review"
+              :exchange-id="exchange.id"
+            />
+
             <div
               v-if="exchangeIndex === exchanges.length - 1 && exchange.answer.next_questions.length > 0"
               class="flex flex-col items-start gap-2"
@@ -205,6 +212,7 @@
 import type { ComputedRef, PropType, Ref, ShallowRef } from 'vue'
 import type {
   ModuleAssistantAnswer,
+  ModuleAssistantEmailReview,
   ModuleAssistantExchange,
   ModuleAssistantHome,
   ModuleAssistantPastExchange,
@@ -238,6 +246,7 @@ const props: UiModuleAssistantChatProps<AnswerCard> = defineProps({
 
 defineSlots<{
   card: (slotProps: { card: AnswerCard }) => unknown
+  'email-review': (slotProps: { emailReview: ModuleAssistantEmailReview; exchangeId: number }) => unknown
 }>()
 
 const exchangeElements: Readonly<ShallowRef<HTMLElement[] | null>> = useTemplateRef<HTMLElement[]>('exchangeElements')

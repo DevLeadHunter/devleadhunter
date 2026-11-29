@@ -1,9 +1,10 @@
 """
 Scheduled email model — a message written now, sent later by the worker.
 
-Two uses: answering a prospect's reply from the conversation drawer at a chosen
-time (``kind = conversation_reply``), and the email of a product module's
-notification, sent the next morning (``kind = notification_email``). The row keeps
+Three uses: answering a prospect's reply from the conversation drawer at a chosen
+time (``kind = conversation_reply``), the email of a product module's
+notification, sent the next morning (``kind = notification_email``), and an email
+written from a module's own pages, sent through that module (``kind = module_email``). The row keeps
 everything the send needs, so the worker replays the exact same path as an
 immediate send.
 """
@@ -23,15 +24,16 @@ class ScheduledEmail(Base):
     Attributes:
         id: Unique identifier
         user_id: Owner (the sender)
-        kind: What the send is: ``conversation_reply`` or ``notification_email``
+        kind: What the send is: ``conversation_reply``, ``notification_email`` or ``module_email``
         reply_id: The prospect reply being answered (conversation replies)
         notification_id: The notification whose case the email answers (notification emails)
-        case_key: The case of that notification (notification emails)
+        case_key: The case of that notification (notification emails), or the module's record (module emails)
+        module_key: The module that sends the email (module emails)
         prospect_id: Prospect the email goes to, when known
         recipient_email: Address the email goes to
-        subject: The subject as written (notification emails; a reply keeps its thread's)
+        subject: The subject as written (notification and module emails; a reply keeps its thread's)
         body_html: The message as written, without signature (added at send time), for conversation replies
-        body_text: The text as written, paragraphs separated by a blank line (notification emails)
+        body_text: The text as written, paragraphs separated by a blank line (notification and module emails)
         scheduled_at: Planned send time (naive UTC)
         status: ``pending`` / ``sending`` / ``sent`` / ``failed`` / ``cancelled``
         email_log_id: The EmailLog created by the actual send
@@ -50,6 +52,7 @@ class ScheduledEmail(Base):
     reply_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     notification_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     case_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    module_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
     prospect_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     recipient_email: Mapped[str] = mapped_column(String(255), nullable=False)
     subject: Mapped[str | None] = mapped_column(String(300), nullable=True)

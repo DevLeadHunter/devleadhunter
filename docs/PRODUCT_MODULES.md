@@ -45,6 +45,16 @@ chargement est écarté (raison visible sur la page Modules) et le cœur tourne 
   pour un cas est gardé sur la notification (`notifications.email_drafts`) jusqu'à son envoi ; Claude l'écrit en tâche
   de fond, qu'un volet fermé n'arrête pas. Un mail programmé pour plus tard passe par les envois programmés du cœur
   (`scheduled_emails`, `kind = notification_email`), qui le confient au module à l'heure dite.
+- Mails écrits depuis les pages d'un module : le module les programme avec
+  `scheduled_email_service.schedule_module_email` (`kind = module_email`, `module_key`, `case_key` = l'enregistrement
+  du module) ; à l'heure dite, le cœur appelle le crochet `send_scheduled_email` du module, qui envoie avec ses
+  propres règles ou refuse par `ModuleEmailRefusal` (l'envoi passe en échec avec sa raison).
+  `pending_module_email` dit si un mail attend encore son heure, `send_time_label` écrit l'heure en mots
+  (« lundi 30 novembre à 9 h »). Un flux `text/event-stream` se fabrique avec `core/server_sent_events.py`.
+- Assistant d'un module (`services/module_assistant_engine.py`) : un outil peut rendre `email_review`
+  (`AssistantEmailReview` : `label`, `record_ids`), des mails que la page fait écrire et relire un par un avant tout
+  envoi ; la réponse porte alors `email_review` à la place des cartes. `AssistantArgumentReader.whole_numbers` lit une
+  liste d'identifiants donnée par le modèle.
 - `api/core/product_modules/registry.py` : découverte par entry point `devleadhunter.product_modules`.
 - `api/services/product_module_service.py` : interrupteurs ; `api/services/campaign_offers.py` : les offres vues par
   le moteur de campagnes ; `api/services/product_module_loop_supervisor.py` : tâches de fond.
@@ -118,6 +128,9 @@ Dans un layer, `~/` désigne l'application hôte (le cœur) : les imports vers l
 entre fichiers du module passent en **relatif**. Chaque layer déclare ses propres dossiers de composants (mêmes
 préfixes que le cœur : `ui/` donne `Ui…`, le reste sans préfixe) et un plugin qui inscrit le module dans les registres
 du cœur. Jamais de fichier de layer au même chemin qu'un fichier du cœur : l'un masque l'autre.
+
+L'assistant d'un module se monte avec `UiModuleAssistantChat` : le module dessine ses fiches par le slot `card`, et
+la relecture des mails qu'un outil a préparés par le slot `email-review` (`emailReview`, `exchangeId`).
 
 `DLH_PRODUCT_MODULES_DISABLED=1` construit une application sans aucun layer, le cœur seul : c'est la preuve que le
 cœur ne dépend d'aucun fichier de module.

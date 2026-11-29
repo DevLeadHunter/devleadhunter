@@ -38,6 +38,10 @@ WEBSITES_MODULE_LABEL: str = "Sites web"
 BackgroundLoop = Callable[[], Coroutine[Any, Any, None]]
 
 
+class ModuleEmailRefusal(Exception):
+    """An email written from a module's pages that cannot leave; the reason is in French, ready to be shown."""
+
+
 @dataclass(frozen=True)
 class StorageKind:
     """
@@ -310,6 +314,25 @@ class ProductModule:
             NotificationActionError: The email cannot leave; the reason is in French.
         """
         raise NotificationActionError("Ce module n’écrit pas depuis ses notifications.")
+
+    async def send_scheduled_email(self, db: Session, *, user_id: int, record_key: str, subject: str, body: str) -> str:
+        """
+        Send an email the owner planned from the module's own pages, now that its time has come.
+
+        Args:
+            db: Active database session.
+            user_id: The owner.
+            record_key: The module's record the email was written for (a site's id).
+            subject: The subject the owner validated.
+            body: The text the owner validated, paragraphs separated by a blank line, without the signature.
+
+        Returns:
+            What left, in French (« Mail envoyé à contact@… »).
+
+        Raises:
+            ModuleEmailRefusal: The email cannot leave; the reason is in French.
+        """
+        raise ModuleEmailRefusal("Ce module n’envoie pas de mail programmé.")
 
     def register_sidecar_routes(self, app: FastAPI, video_builds: SidecarVideoBuildApi) -> None:
         """

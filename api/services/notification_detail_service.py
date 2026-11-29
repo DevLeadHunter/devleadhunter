@@ -13,10 +13,9 @@ import asyncio
 import logging
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from functools import partial
 from typing import Any, ClassVar
-from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -57,11 +56,10 @@ from schemas.notification import (
     NotificationTagOut,
 )
 from services.email_signatures import get_default_signature
-from services.french_date_formatter import FrenchDateFormatter
 from services.prospect_email_writer import ProspectEmailProgress, ProspectEmailWriting, prospect_email_writer
 from services.r2_storage_service import r2_storage
 from services.scheduled_email_service import ScheduledEmailError, scheduled_email_service
-from services.send_policy_service import SENDER_TIMEZONE, ResolvedPolicy, send_policy_service
+from services.send_policy_service import ResolvedPolicy, send_policy_service
 from services.site_screenshot_service import SiteScreenshot, SiteScreenshotError, site_screenshot_service
 
 logger = logging.getLogger(__name__)
@@ -508,7 +506,7 @@ class NotificationDetailService:
         if send_at == moment:
             return NotificationEmailSendTimeResponse()
         return NotificationEmailSendTimeResponse(
-            suggested_send_at=send_at, suggested_label=self._send_time_label(send_at)
+            suggested_send_at=send_at, suggested_label=scheduled_email_service.send_time_label(send_at)
         )
 
     def latest_problem_photograph(
@@ -997,9 +995,7 @@ class NotificationDetailService:
             )
         except ScheduledEmailError as error:
             raise NotificationActionError(str(error)) from error
-        scheduled_label: str = (
-            f"Mail à {request.recipient_email} programmé pour {self._send_time_label(scheduled.scheduled_at)}"
-        )
+        scheduled_label: str = f"Mail à {request.recipient_email} programmé pour {scheduled_email_service.send_time_label(scheduled.scheduled_at)}"
         self._keep_draft(
             db, row, case_key, {**(self._kept_draft(row, case_key) or {}), "subject": subject, "body": body}
         )
@@ -1037,14 +1033,6 @@ class NotificationDetailService:
             return None
         scheduled_email_id: object = decision.get("scheduled_email_id")  # pyright: ignore[reportUnknownMemberType]
         return scheduled_email_id if isinstance(scheduled_email_id, int) else None
-
-    @staticmethod
-    def _send_time_label(send_at: datetime) -> str:
-        """A send time as the owner reads it, on the clock of France: « lundi 30 novembre à 9 h »."""
-        local_time: datetime = send_at.replace(tzinfo=UTC).astimezone(ZoneInfo(SENDER_TIMEZONE))
-        weekday: str = FrenchDateFormatter.WEEKDAYS[local_time.weekday()]
-        minutes: str = f"{local_time.minute:02d}" if local_time.minute else ""
-        return f"{weekday} {FrenchDateFormatter.day_month(local_time)} à {local_time.hour} h {minutes}".rstrip()
 
     @staticmethod
     def _is_dashboard_path(url: str | None) -> bool:

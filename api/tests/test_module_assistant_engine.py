@@ -12,8 +12,9 @@ import httpx2
 import pytest
 from sqlalchemy.orm import Session
 
-from schemas.module_assistant import AssistantBar, AssistantChart, AssistantPastExchange
+from schemas.module_assistant import AssistantBar, AssistantChart, AssistantEmailReview, AssistantPastExchange
 from services.module_assistant_engine import (
+    AssistantArgumentReader,
     AssistantOutcome,
     AssistantTool,
     AssistantToolArguments,
@@ -254,3 +255,39 @@ def test_two_searches_of_one_turn_draw_the_cards_of_both(db: Session, monkeypatc
     outcome = _answer(db, AssistantTool(name="count_records", description="Compte.", run=run), "Nantes ou Rennes ?")
 
     assert outcome is not None and list(outcome.cards) == ["Nantes", "Rennes"]
+
+
+def test_emails_prepared_by_a_tool_are_handed_to_the_page_in_place_of_the_cards(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def prepare(_db: Session, _user_id: int, arguments: AssistantToolArguments) -> AssistantToolResult:
+        record_ids: list[int] = AssistantArgumentReader.whole_numbers(arguments, "ids")
+        return AssistantToolResult(
+            facts={"count": len(record_ids)},
+            sentence="2 mails à relire.",
+            email_review=AssistantEmailReview(label="2 mails", record_ids=record_ids),
+        )
+
+    claude_saying(
+        monkeypatch,
+        [
+            tool_call("count_records", {"town": "Nantes"}, "call_1"),
+            tool_call("prepare_emails", {"ids": [4, "5", True, 7]}, "call_2"),
+            final_answer("Voici les 2 mails à relire."),
+        ],
+    )
+
+    outcome = asyncio.run(
+        ModuleAssistantEngine().answer(
+            db,
+            1,
+            subject="Des fiches.",
+            tools=[_count_tool([]), AssistantTool(name="prepare_emails", description="Prépare.", run=prepare)],
+            question="Écris-leur",
+            history=[],
+        )
+    )
+
+    assert outcome is not None
+    assert outcome.email_review == AssistantEmailReview(label="2 mails", record_ids=[4, 7])
+    assert list(outcome.cards) == []

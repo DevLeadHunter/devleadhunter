@@ -14,13 +14,13 @@ import logging
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from typing import Any, ClassVar
+from typing import Any, ClassVar, cast
 
 import anthropic
 from sqlalchemy.orm import Session
 
 from core.config import settings
-from schemas.module_assistant import AssistantChart, AssistantHighlight, AssistantPastExchange
+from schemas.module_assistant import AssistantChart, AssistantEmailReview, AssistantHighlight, AssistantPastExchange
 
 logger = logging.getLogger(__name__)
 
@@ -85,6 +85,23 @@ class AssistantArgumentReader:
         value: object = arguments.get(key)
         return value if isinstance(value, str) and value in choices else default
 
+    @staticmethod
+    def whole_numbers(arguments: AssistantToolArguments, key: str) -> list[int]:
+        """
+        A list of whole numbers, such as the ids of records.
+
+        Args:
+            arguments: What the model gave.
+            key: The argument to read.
+
+        Returns:
+            The whole numbers of the list in their order, empty when the argument is missing or not a list.
+        """
+        value: object = arguments.get(key)
+        if not isinstance(value, list):
+            return []
+        return [item for item in cast(list[object], value) if isinstance(item, int) and not isinstance(item, bool)]
+
 
 @dataclass(frozen=True)
 class AssistantToolResult:
@@ -97,6 +114,7 @@ class AssistantToolResult:
         cards: The module's records to draw, as the module's own card schema.
         chart: A chart to draw, None when the result has none.
         highlight: One thing to look at first, None when there is none.
+        email_review: Emails prepared for the owner to read again before they leave, None when the tool wrote none.
         is_selection: Whether the cards are a choice the model made: they then stand alone, in their order, in place
             of the cards an earlier call of the turn found.
     """
@@ -106,6 +124,7 @@ class AssistantToolResult:
     cards: Sequence[object] = ()
     chart: AssistantChart | None = None
     highlight: AssistantHighlight | None = None
+    email_review: AssistantEmailReview | None = None
     is_selection: bool = False
 
 
@@ -137,6 +156,7 @@ class AssistantOutcome:
         cards: The records to draw, those of the last tool that found some.
         chart: The chart of the last tool that drew one.
         highlight: The highlight of the last tool that gave one.
+        email_review: The emails the last tool that prepared some wrote, to read again before they leave.
         next_questions: Questions the model offers to carry on with.
         context: What the tools read, in short: the page sends it back with the next question, so « the first
             one » or « and in Nantes? » still means something.
@@ -146,6 +166,7 @@ class AssistantOutcome:
     cards: Sequence[object] = ()
     chart: AssistantChart | None = None
     highlight: AssistantHighlight | None = None
+    email_review: AssistantEmailReview | None = None
     next_questions: list[str] = field(default_factory=list[str])
     context: str = ""
 
@@ -199,8 +220,9 @@ class ModuleAssistantEngine:
         "chiffres tels que les outils les donnent.\n"
         "- Les « id » des résultats servent à tes appels d’outils : ne les écris jamais dans ta réponse. Quand ta "
         "réponse porte sur des fiches précises, rappelle l’outil qui les affiche pour qu’il les ait sous les yeux.\n"
-        "- Tu lis ses données, tu n’agis pas : tu ne peux ni envoyer ni modifier un message. Pour agir, il ouvre "
-        "la fiche que la page affiche ; ne propose donc pas d’envoyer ou d’écrire à sa place.\n"
+        "- Tu n’envoies et ne modifies rien toi-même. Quand un de tes outils prépare des mails, la page les lui "
+        "montre un par un pour qu’il les valide avant tout envoi : dis-le en une phrase, sans recopier les mails. "
+        "Sans un tel outil, pour agir, il ouvre la fiche que la page affiche ; ne propose pas d’écrire à sa place.\n"
         "- Si ses données ne permettent pas de répondre, dis-le franchement et propose ce que tu peux regarder à "
         "la place.\n\n"
         "Ta réponse finale est un objet JSON : « answer » (ta réponse), « next_questions » (deux ou trois "
@@ -468,11 +490,15 @@ class ModuleAssistantEngine:
                 for offered in offered_questions  # pyright: ignore[reportUnknownVariableType]
                 if isinstance(offered, str) and 0 < len(offered.strip()) <= self.NEXT_QUESTION_MAXIMUM_LENGTH
             ][: self.NEXT_QUESTIONS_KEPT]
+        email_review: AssistantEmailReview | None = next(
+            (result.email_review for result in reversed(results) if result.email_review is not None), None
+        )
         return AssistantOutcome(
             text=text,
-            cards=self._cards_to_draw(results),
+            cards=[] if email_review is not None else self._cards_to_draw(results),
             chart=next((result.chart for result in reversed(results) if result.chart is not None), None),
             highlight=next((result.highlight for result in reversed(results) if result.highlight is not None), None),
+            email_review=email_review,
             next_questions=next_questions,
             context="\n".join(read_notes[-self.NOTES_KEPT :])[: self.CONTEXT_MAXIMUM_LENGTH],
         )

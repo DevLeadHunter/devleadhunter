@@ -30,11 +30,18 @@ export type ModuleAssistantHighlight = {
   link_to: string
 }
 
+/** Emails the assistant prepared, read again one by one before any of them leaves; `record_ids` are the module's. */
+export type ModuleAssistantEmailReview = {
+  label: string
+  record_ids: number[]
+}
+
 /** An answer of the assistant; `cards` are the module's own records, drawn by the module. */
 export type ModuleAssistantAnswer<AnswerCard> = {
   text: string
   chart: ModuleAssistantChart | null
   highlight: ModuleAssistantHighlight | null
+  email_review: ModuleAssistantEmailReview | null
   next_questions: string[]
   context: string
   cards: AnswerCard[]

@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from core.config import settings
 from core.database import get_db
 from core.product_modules.notification_detail import NotificationActionError
+from core.server_sent_events import SERVER_SENT_EVENTS_HEADERS, server_sent_events
 from models.notification import Notification
 from models.push_subscription import PushSubscription
 from models.user import User
@@ -45,24 +46,6 @@ _DRAFT_EVENT_NAMES: dict[type[BaseModel], str] = {
     NotificationEmailDraftResponse: "draft",
     NotificationEmailDraftFailure: "failure",
 }
-_SERVER_SENT_EVENTS_HEADERS: dict[str, str] = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
-
-
-async def _server_sent_events(events: AsyncIterator[NotificationEmailDraftEvent]) -> AsyncIterator[str]:
-    """
-    The steps of an email being written, as server-sent events; a quiet spell sends a comment so no proxy cuts it.
-
-    Args:
-        events: The steps, None for a quiet spell.
-
-    Returns:
-        The ``text/event-stream`` lines.
-    """
-    async for event in events:
-        if event is None:
-            yield ": keep-alive\n\n"
-            continue
-        yield f"event: {_DRAFT_EVENT_NAMES[type(event)]}\ndata: {event.model_dump_json()}\n\n"
 
 
 def _owned_notification(db: Session, user: User, notification_id: int) -> Notification:
@@ -348,7 +331,9 @@ async def stream_case_email_draft(
     except NotificationActionError as error:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error)) from error
     return StreamingResponse(
-        _server_sent_events(events), media_type="text/event-stream", headers=_SERVER_SENT_EVENTS_HEADERS
+        server_sent_events(events, _DRAFT_EVENT_NAMES),
+        media_type="text/event-stream",
+        headers=SERVER_SENT_EVENTS_HEADERS,
     )
 
 

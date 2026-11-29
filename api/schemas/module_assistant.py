@@ -112,6 +112,19 @@ class AssistantHighlight(BaseModel):
     link_to: str
 
 
+class AssistantEmailReview(BaseModel):
+    """
+    Emails the assistant prepared, that the owner reads again one by one before any of them leaves.
+
+    Attributes:
+        label: What they are, in a few words (« 6 mails »).
+        record_ids: The module's records an email is written for, in the order they are read.
+    """
+
+    label: str
+    record_ids: list[int]
+
+
 class AssistantAnswer(BaseModel):
     """
     The parts of an answer every module shares; a module adds its own cards.
@@ -120,6 +133,7 @@ class AssistantAnswer(BaseModel):
         text: The answer in a sentence or two, every figure read from the database.
         chart: A chart, None when the answer has none.
         highlight: One thing to look at first, None when there is none.
+        email_review: Emails to read again before they leave, None when the answer prepared none.
         next_questions: Questions to carry on with.
         context: What the tools read, in short; the page sends it back with the next question and never shows it.
     """
@@ -127,5 +141,6 @@ class AssistantAnswer(BaseModel):
     text: str
     chart: AssistantChart | None = None
     highlight: AssistantHighlight | None = None
+    email_review: AssistantEmailReview | None = None
     next_questions: list[str] = Field(default_factory=list[str])
     context: str = ""

@@ -83,6 +83,7 @@ _EMAIL_EVENT_NOTIFS: dict[str, tuple[str, str, str]] = {
     "email_conversation_reply_sent": ("✅", "info", "Ta réponse est partie"),
     "email_scheduled_reply_failed": ("❌", "error", "Ta réponse programmée n'est pas partie"),
     "email_scheduled_notification_failed": ("❌", "error", "Ton mail programmé n'est pas parti"),
+    "email_scheduled_module_failed": ("❌", "error", "Ton mail programmé n'est pas parti"),
     "email_unsubscribed": ("🚫", "warning", "S'est désinscrit de tes emails"),
 }
 

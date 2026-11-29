@@ -16,24 +16,32 @@ import asyncio
 import logging
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from core.database import SessionLocal
+from core.product_modules.contract import ModuleEmailRefusal, ProductModule
+from core.product_modules.registry import product_module_registry
 from enums.scheduled_email_status import ScheduledEmailStatus
 from models.email_reply import EmailReply
 from models.scheduled_email import ScheduledEmail
 from services.email_signatures import render_default_signature_html
+from services.french_date_formatter import FrenchDateFormatter
 from services.notification_service import notification_service
+from services.product_module_service import product_module_service
+from services.send_policy_service import SENDER_TIMEZONE
 
 logger = logging.getLogger(__name__)
 
 KIND_CONVERSATION_REPLY: str = "conversation_reply"
 KIND_NOTIFICATION_EMAIL: str = "notification_email"
+KIND_MODULE_EMAIL: str = "module_email"
 _FAILURE_EVENTS: dict[str, str] = {
     KIND_CONVERSATION_REPLY: "email_scheduled_reply_failed",
     KIND_NOTIFICATION_EMAIL: "email_scheduled_notification_failed",
+    KIND_MODULE_EMAIL: "email_scheduled_module_failed",
 }
 
 _MINIMUM_DELAY: timedelta = timedelta(minutes=1)
@@ -192,6 +200,96 @@ class ScheduledEmailService:
         db.refresh(row)
         return row
 
+    def schedule_module_email(
+        self,
+        db: Session,
+        *,
+        user_id: int,
+        module_key: str,
+        record_key: str,
+        recipient_email: str,
+        subject: str,
+        body_text: str,
+        scheduled_at: datetime,
+    ) -> ScheduledEmail:
+        """
+        Plan an email written from a module's own pages, sent through that module.
+
+        Args:
+            db: Active database session.
+            user_id: The owner.
+            module_key: The module that sends it.
+            record_key: The module's record the email was written for (a site's id).
+            recipient_email: Where the email goes.
+            subject: The subject as validated.
+            body_text: The text as validated, paragraphs separated by a blank line.
+            scheduled_at: When to send it.
+
+        Returns:
+            The planned row.
+
+        Raises:
+            ScheduledEmailError: Empty message or invalid time.
+        """
+        row = ScheduledEmail(
+            user_id=user_id,
+            kind=KIND_MODULE_EMAIL,
+            module_key=module_key,
+            case_key=record_key,
+            recipient_email=recipient_email,
+            subject=subject,
+            body_text=self._validate_body(body_text),
+            scheduled_at=self._validate_moment(scheduled_at),
+            status=ScheduledEmailStatus.PENDING.value,
+        )
+        db.add(row)
+        db.commit()
+        db.refresh(row)
+        return row
+
+    @staticmethod
+    def pending_module_email(db: Session, *, user_id: int, module_key: str, record_key: str) -> ScheduledEmail | None:
+        """
+        The email planned for a module's record that has not left yet.
+
+        Args:
+            db: Active database session.
+            user_id: The owner.
+            module_key: The module.
+            record_key: The module's record (a site's id).
+
+        Returns:
+            The planned email still waiting for its time, None when there is none.
+        """
+        return db.execute(
+            select(ScheduledEmail)
+            .where(
+                ScheduledEmail.user_id == user_id,
+                ScheduledEmail.kind == KIND_MODULE_EMAIL,
+                ScheduledEmail.module_key == module_key,
+                ScheduledEmail.case_key == record_key,
+                ScheduledEmail.status == ScheduledEmailStatus.PENDING.value,
+            )
+            .order_by(ScheduledEmail.scheduled_at)
+            .limit(1)
+        ).scalar_one_or_none()
+
+    @staticmethod
+    def send_time_label(send_at: datetime) -> str:
+        """
+        A send time as the owner reads it, on the clock of France.
+
+        Args:
+            send_at: The time, naive UTC.
+
+        Returns:
+            The time in words (« lundi 30 novembre à 9 h »).
+        """
+        local_time: datetime = send_at.replace(tzinfo=UTC).astimezone(ZoneInfo(SENDER_TIMEZONE))
+        weekday: str = FrenchDateFormatter.WEEKDAYS[local_time.weekday()]
+        minutes: str = f"{local_time.minute:02d}" if local_time.minute else ""
+        return f"{weekday} {FrenchDateFormatter.day_month(local_time)} à {local_time.hour} h {minutes}".rstrip()
+
     def update(
         self,
         db: Session,
@@ -324,26 +422,12 @@ class ScheduledEmailService:
 
     async def _send_claimed(self, db: Session, row: ScheduledEmail) -> dict[str, Any]:
         """Send a claimed row through the immediate path and record the outcome."""
-        from services.conversation_service import conversation_service
-        from services.notification_detail_service import notification_detail_service
-
         result: dict[str, Any]
-        is_conversation_reply: bool = row.kind == KIND_CONVERSATION_REPLY and row.reply_id is not None
-        if not is_conversation_reply and row.kind != KIND_NOTIFICATION_EMAIL:
-            result = {"success": False, "error": "Type d'envoi inconnu"}
-        else:
-            try:
-                if row.kind == KIND_NOTIFICATION_EMAIL:
-                    result = await notification_detail_service.send_scheduled_email(db, row)
-                else:
-                    result = await conversation_service.send_reply(
-                        db, row.user_id, row.reply_id or 0, row.body_html or ""
-                    )
-            except Exception as exc:  # the row must never stay stuck in « sending »
-                logger.exception("[ScheduledEmail] send %s crashed", row.id)
-                result = {"success": False, "error": str(exc)}
-            if result.get("error") == "not_found":
-                result = {"success": False, "error": "La réponse d'origine n'existe plus"}
+        try:
+            result = await self._send_by_kind(db, row)
+        except Exception as exc:  # the row must never stay stuck in « sending »
+            logger.exception("[ScheduledEmail] send %s crashed", row.id)
+            result = {"success": False, "error": str(exc)}
 
         db.refresh(row)
         if result.get("success"):
@@ -368,6 +452,38 @@ class ScheduledEmailService:
         except Exception:  # pragma: no cover — a notification never breaks the worker
             logger.warning("[ScheduledEmail] failure notification for %s not sent", row.id)
         return result
+
+    async def _send_by_kind(self, db: Session, row: ScheduledEmail) -> dict[str, Any]:
+        """Send a claimed row through the immediate path of its kind."""
+        from services.conversation_service import conversation_service
+        from services.notification_detail_service import notification_detail_service
+
+        if row.kind == KIND_NOTIFICATION_EMAIL:
+            return await notification_detail_service.send_scheduled_email(db, row)
+        if row.kind == KIND_MODULE_EMAIL:
+            return await self._send_module_email(db, row)
+        if row.kind != KIND_CONVERSATION_REPLY or row.reply_id is None:
+            return {"success": False, "error": "Type d'envoi inconnu"}
+        result: dict[str, Any] = await conversation_service.send_reply(
+            db, row.user_id, row.reply_id, row.body_html or ""
+        )
+        if result.get("error") == "not_found":
+            return {"success": False, "error": "La réponse d'origine n'existe plus"}
+        return result
+
+    @staticmethod
+    async def _send_module_email(db: Session, row: ScheduledEmail) -> dict[str, Any]:
+        """Send a module's email through its module, which applies its own rules to it."""
+        module: ProductModule | None = product_module_registry.get(row.module_key or "")
+        if module is None or not product_module_service.is_enabled(db, module.key) or not row.case_key:
+            return {"success": False, "error": "Le module de ce mail n’est plus disponible."}
+        try:
+            await module.send_scheduled_email(
+                db, user_id=row.user_id, record_key=row.case_key, subject=row.subject or "", body=row.body_text or ""
+            )
+        except ModuleEmailRefusal as refusal:
+            return {"success": False, "error": str(refusal)}
+        return {"success": True}
 
     async def send_now(self, db: Session, user_id: int, scheduled_id: int) -> dict[str, Any] | None:
         """
