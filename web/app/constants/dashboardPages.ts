@@ -8,6 +8,8 @@ export const EMAIL_TRACKING_PAGE_PATH: string = '/dashboard/emails'
 
 export const NOTIFICATIONS_PAGE_PATH: string = '/dashboard/notifications'
 
+export const NOTIFICATION_SETTINGS_PAGE_PATH: string = '/dashboard/settings/notifications'
+
 export const SMS_SETTINGS_PAGE_PATH: string = '/dashboard/settings/sms'
 
 export const SMS_TRACKING_PAGE_PATH: string = '/dashboard/sms'

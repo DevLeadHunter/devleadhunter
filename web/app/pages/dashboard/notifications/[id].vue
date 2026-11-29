@@ -82,6 +82,7 @@ import type { NotificationLevelPresentation } from '~/types/UiNotificationList'
 import type { ComputedRef, Ref } from 'vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useToast } from '~/composables/useToast'
+import { NOTIFICATION_SETTINGS_PAGE_PATH, NOTIFICATIONS_PAGE_PATH } from '~/constants/dashboardPages'
 import { notificationPresentation } from '~/constants/notificationLevels'
 import { NotificationsService } from '~/services/notificationsService'
 import { useDrawerStackStore } from '~/stores/drawerStack'
@@ -95,6 +96,7 @@ definePageMeta({
 
 const SCREENSHOT_POLL_INTERVAL_MS: number = 5000
 const SCREENSHOT_POLL_LIMIT: number = 48
+const NOTIFICATION_LIST_PATHS: string[] = [NOTIFICATIONS_PAGE_PATH, NOTIFICATION_SETTINGS_PAGE_PATH]
 
 const route: ReturnType<typeof useRoute> = useRoute()
 const router: ReturnType<typeof useRouter> = useRouter()
@@ -170,12 +172,17 @@ function formatDateTime(iso: string): string {
   })
 }
 
-/** Go back in history, or to the notifications when opened cold from a push. */
+/** Go back to the list it was opened from, or to the notifications when opened from a push. */
 function goBack(): void {
-  if (window.history.length > 1) {
+  const previousPath: unknown = window.history.state?.back
+  const isOpenedFromAList: boolean =
+    typeof previousPath === 'string' &&
+    NOTIFICATION_LIST_PATHS.some((listPath: string): boolean => previousPath.startsWith(listPath))
+
+  if (isOpenedFromAList) {
     router.back()
   } else {
-    navigateTo('/dashboard/notifications')
+    navigateTo(NOTIFICATIONS_PAGE_PATH)
   }
 }
 
