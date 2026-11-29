@@ -1066,17 +1066,12 @@ const smsReady: ComputedRef<boolean> = computed(
   (): boolean => !!smsConfig.value?.sender && !!smsConfig.value?.provider_ready,
 )
 
-/** The module the campaign's emails sell for: its first template's, else the campaign's; null while it is not known. */
-const campaignEmailModuleKey: ComputedRef<string | null> = computed(
-  (): string | null =>
-    templates.value.find((template: TemplateOption): boolean => template.id === campaign.value?.template_id)?.module ??
-    campaign.value?.module_key ??
-    null,
-)
+/** The module the campaign belongs to, as the API files it; null while the campaign is not loaded. */
+const campaignModuleKey: ComputedRef<string | null> = computed((): string | null => campaign.value?.module_key ?? null)
 
 /** The email templates the pickers offer: the campaign module's, plus the ones the campaign already uses. */
 const campaignEmailTemplates: ComputedRef<TemplateOption[]> = computed((): TemplateOption[] => {
-  const moduleKey: string | null = campaignEmailModuleKey.value
+  const moduleKey: string | null = campaignModuleKey.value
 
   if (moduleKey === null) {
     return templates.value
@@ -1092,15 +1087,15 @@ const campaignEmailTemplates: ComputedRef<TemplateOption[]> = computed((): Templ
   )
 })
 
-/** The SMS templates the picker offers: those of the module of the template the campaign sends. */
+/** The SMS templates the picker offers: the campaign module's. */
 const campaignSmsTemplates: ComputedRef<SmsTemplate[]> = computed((): SmsTemplate[] => {
-  const sentTemplate: SmsTemplate | null = smsTemplate.value
+  const moduleKey: string | null = campaignModuleKey.value
 
-  if (sentTemplate === null) {
+  if (moduleKey === null) {
     return smsTemplates.value
   }
 
-  return smsTemplates.value.filter((template: SmsTemplate): boolean => template.module === sentTemplate.module)
+  return smsTemplates.value.filter((template: SmsTemplate): boolean => template.module === moduleKey)
 })
 
 /** Options for the SMS template picker (first-contact library). */
