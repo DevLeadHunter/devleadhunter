@@ -13,13 +13,13 @@ export type ProspectDrawerSectionEmits = {
   updated: [prospect: Prospect]
 }
 
-/** What a module block decides from whether it shows. */
+/** What a module block decides from whether it shows; `activeModuleKey` is always the block's own module. */
 export type ProspectDrawerSectionContext = {
   prospect: Prospect
   activeModuleKey: ProductModuleKey
 }
 
-/** A block a product module adds to the prospect drawer, under « Informations ». */
+/** A block a product module adds to the prospect drawer, under « Informations », only while that module is open. */
 export type ProspectDrawerSectionRegistration = {
   key: string
   moduleKey: ProductModuleKey
@@ -27,7 +27,7 @@ export type ProspectDrawerSectionRegistration = {
   isShown(context: ProspectDrawerSectionContext): boolean
 }
 
-/** The footer's main button while the module is the active one (the core's demo-site button otherwise). */
+/** The footer's main button while its module is open (Sites web has its demo-site button, other modules none). */
 export type ProspectDrawerPrimaryActionRegistration = {
   moduleKey: ProductModuleKey
   component: Component

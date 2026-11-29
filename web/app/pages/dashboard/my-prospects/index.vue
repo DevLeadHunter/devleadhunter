@@ -375,7 +375,12 @@
             </button>
           </div>
           <div class="grid grid-cols-2 gap-2">
-            <button type="button" class="app-btn-primary col-span-2 h-11 w-full" @click="goToSiteGeneration">
+            <button
+              v-if="listOptions.canBulkGenerateSites"
+              type="button"
+              class="app-btn-primary col-span-2 h-11 w-full"
+              @click="goToSiteGeneration"
+            >
               <UIcon name="i-lucide-globe" class="h-4 w-4" />Générer les sites
             </button>
             <button type="button" class="app-btn-secondary h-11 w-full" @click="exportSelected">
@@ -463,7 +468,12 @@
             />
             Analyser les sites
           </button>
-          <button type="button" class="app-btn-primary h-9 px-4 text-xs" @click="goToSiteGeneration">
+          <button
+            v-if="listOptions.canBulkGenerateSites"
+            type="button"
+            class="app-btn-primary h-9 px-4 text-xs"
+            @click="goToSiteGeneration"
+          >
             <UIcon name="i-lucide-globe" class="h-3.5 w-3.5" />Générer les sites
           </button>
           <button

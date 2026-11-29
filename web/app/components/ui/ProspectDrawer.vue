@@ -441,23 +441,25 @@
               />
             </div>
 
-            <div class="border-t border-[var(--app-surface-2)]"></div>
+            <template v-if="isWebsitesModuleOpen">
+              <div class="border-t border-[var(--app-surface-2)]"></div>
 
-            <div v-if="!isLoadingDemoSite && !demoSite" class="space-y-2 px-5 py-4">
-              <p class="text-[10px] font-semibold tracking-wider text-[var(--app-ink-soft)] uppercase">
-                Comportement démo
-              </p>
-              <p class="text-xs leading-relaxed text-[var(--app-ink-soft)]">
-                Aucun site démo pour ce prospect — générez-en un pour suivre ses visites et préparer une relance.
-              </p>
-            </div>
-            <UiProspectBehavior
-              v-else
-              :prospect-id="prospect.id"
-              :prospect-email="prospect.email ?? null"
-              :prospect-name="prospect.name"
-              :open="open"
-            />
+              <div v-if="!isLoadingDemoSite && !demoSite" class="space-y-2 px-5 py-4">
+                <p class="text-[10px] font-semibold tracking-wider text-[var(--app-ink-soft)] uppercase">
+                  Comportement démo
+                </p>
+                <p class="text-xs leading-relaxed text-[var(--app-ink-soft)]">
+                  Aucun site démo pour ce prospect — générez-en un pour suivre ses visites et préparer une relance.
+                </p>
+              </div>
+              <UiProspectBehavior
+                v-else
+                :prospect-id="prospect.id"
+                :prospect-email="prospect.email ?? null"
+                :prospect-name="prospect.name"
+                :open="open"
+              />
+            </template>
           </template>
 
           <form v-else id="prospect-edit-form" class="space-y-4 p-5" @submit.prevent="handleSave">
@@ -533,9 +535,9 @@
           </form>
         </div>
 
-        <div class="border-t border-[var(--app-line)] px-5 py-4">
+        <div v-if="editMode || hasFooterActions" class="border-t border-[var(--app-line)] px-5 py-4">
           <div v-if="!editMode" class="space-y-2">
-            <div class="flex gap-2">
+            <div v-if="hasSecondaryFooterActions" class="flex gap-2">
               <button
                 v-if="prospect.email"
                 class="btn-secondary min-w-0 flex-1 px-3 whitespace-nowrap"
@@ -552,6 +554,7 @@
                 <UIcon name="i-lucide-message-square-text" class="h-4 w-4 shrink-0" />SMS
               </button>
               <button
+                v-if="isWebsitesModuleOpen"
                 class="btn-secondary min-w-0 flex-1 px-3 whitespace-nowrap"
                 title="Marquer ce prospect comme vendu"
                 @click="$emit('markAsSold', prospect)"
@@ -566,18 +569,20 @@
               :prospect="prospect"
               :opening-id="openingId"
             />
-            <a
-              v-else-if="demoSite?.demo_url"
-              :href="DemoSiteService.withInternalFlag(demoSite.demo_url) ?? undefined"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="btn-primary w-full"
-            >
-              <UIcon name="i-lucide-external-link" class="mr-1.5 h-4 w-4" />Ouvrir la démo
-            </a>
-            <button v-else class="btn-primary w-full" :disabled="isLoadingDemoSite" @click="generateDemoSite">
-              <UIcon name="i-lucide-wand-sparkles" class="mr-1.5 h-4 w-4" />Générer un site démo
-            </button>
+            <template v-else-if="isWebsitesModuleOpen">
+              <a
+                v-if="demoSite?.demo_url"
+                :href="DemoSiteService.withInternalFlag(demoSite.demo_url) ?? undefined"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="btn-primary w-full"
+              >
+                <UIcon name="i-lucide-external-link" class="mr-1.5 h-4 w-4" />Ouvrir la démo
+              </a>
+              <button v-else class="btn-primary w-full" :disabled="isLoadingDemoSite" @click="generateDemoSite">
+                <UIcon name="i-lucide-wand-sparkles" class="mr-1.5 h-4 w-4" />Générer un site démo
+              </button>
+            </template>
           </div>
 
           <div v-else class="flex gap-2">
@@ -628,6 +633,7 @@ import { ProspectsService } from '~/services/prospectsService'
 import { useToast } from '~/composables/useToast'
 import { useUserStore } from '~/stores/user'
 import { useModuleStore } from '~/stores/moduleStore'
+import { WEBSITES_MODULE_KEY } from '~/constants/productModules'
 
 /** Prospect detail drawer with edit, lighthouse audit and quick actions. */
 const props: UiProspectDrawerProps = defineProps({
@@ -719,6 +725,11 @@ const isReservedByOther: ComputedRef<boolean> = computed(
 /** Contact details (emails, phones) stay editable unless another member currently holds the prospect. */
 const canEditContactDetails: ComputedRef<boolean> = computed((): boolean => !isReservedByOther.value)
 
+/** « Vendu », the demo-site button and « Comportement démo » sell a website: they only show in Sites web. */
+const isWebsitesModuleOpen: ComputedRef<boolean> = computed(
+  (): boolean => moduleStore.activeKey === WEBSITES_MODULE_KEY,
+)
+
 const moduleSections: ComputedRef<ProspectDrawerSectionRegistration[]> = computed(
   (): ProspectDrawerSectionRegistration[] => {
     const prospect: Prospect | null = props.prospect
@@ -726,7 +737,7 @@ const moduleSections: ComputedRef<ProspectDrawerSectionRegistration[]> = compute
     if (!prospect) {
       return []
     }
-    return ProspectDrawerExtensionRegistry.sections().filter(
+    return ProspectDrawerExtensionRegistry.sectionsOf(moduleStore.activeKey).filter(
       (section: ProspectDrawerSectionRegistration): boolean =>
         moduleStore.isModuleUsable(section.moduleKey) &&
         section.isShown({ prospect, activeModuleKey: moduleStore.activeKey }),
@@ -740,6 +751,16 @@ const modulePrimaryAction: ComputedRef<ProspectDrawerPrimaryActionRegistration |
       ProspectDrawerExtensionRegistry.primaryActionOf(moduleStore.activeKey)
     return primaryAction && moduleStore.isModuleUsable(primaryAction.moduleKey) ? primaryAction : null
   },
+)
+
+/** Whether the footer row has a button: Email, SMS, or « Vendu » in Sites web. */
+const hasSecondaryFooterActions: ComputedRef<boolean> = computed(
+  (): boolean => Boolean(props.prospect?.email || props.prospect?.phone) || isWebsitesModuleOpen.value,
+)
+
+/** Whether the footer shows outside the edit form: a module without its own main button may leave it empty. */
+const hasFooterActions: ComputedRef<boolean> = computed(
+  (): boolean => hasSecondaryFooterActions.value || modulePrimaryAction.value !== null,
 )
 
 /** The four Lighthouse category gauges (red < 50, amber < 90, green otherwise). */
@@ -765,11 +786,11 @@ const lighthouseGauges: ComputedRef<LighthouseGauge[]> = computed((): Lighthouse
 })
 
 /**
- * Find the demo site already generated for this prospect, if any.
+ * Find the demo site already generated for this prospect, if any: in Sites web only, since it lists every demo site.
  * @returns A promise resolved once the lookup completes.
  */
 async function loadDemoSite(): Promise<void> {
-  if (!props.prospect) return
+  if (!props.prospect || !isWebsitesModuleOpen.value) return
   isLoadingDemoSite.value = true
   demoSite.value = null
   try {
@@ -924,6 +945,11 @@ watch(
   },
   { immediate: true },
 )
+
+// Opening Sites web while the drawer is open looks the demo site up, as an opening there would.
+watch(isWebsitesModuleOpen, (isOpen: boolean): void => {
+  if (isOpen && props.open) void loadDemoSite()
+})
 
 /** Confidence indicator dot colour */
 const confidenceColor: ComputedRef<string> = computed((): string => {
