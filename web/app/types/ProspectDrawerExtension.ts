@@ -27,7 +27,7 @@ export type ProspectDrawerSectionRegistration = {
   isShown(context: ProspectDrawerSectionContext): boolean
 }
 
-/** The footer's main button while the module is the active one (the core's demo-site button otherwise). */
+/** The footer's main button while the module is the active one (the core's demo-site button in Sites web). */
 export type ProspectDrawerPrimaryActionRegistration = {
   moduleKey: ProductModuleKey
   component: Component

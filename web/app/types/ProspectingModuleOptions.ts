@@ -11,6 +11,7 @@ export type ProspectListModuleOptions = {
   showsInboundDemand: boolean
   hasChatWebsiteFilters: boolean
   canBulkScanWebsites: boolean
+  canBulkGenerateSites?: boolean
 }
 
 /** How a new prospect search starts while a module is active. */

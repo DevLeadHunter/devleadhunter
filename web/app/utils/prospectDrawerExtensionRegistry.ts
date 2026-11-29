@@ -29,17 +29,20 @@ export class ProspectDrawerExtensionRegistry {
   }
 
   /**
-   * Every registered block.
-   * @returns The blocks, in registration order.
+   * The blocks of a module.
+   * @param moduleKey - The active module.
+   * @returns The blocks it registered, in registration order.
    */
-  static sections(): ProspectDrawerSectionRegistration[] {
-    return [...registeredSections.values()]
+  static sectionsOf(moduleKey: ProductModuleKey): ProspectDrawerSectionRegistration[] {
+    return [...registeredSections.values()].filter(
+      (section: ProspectDrawerSectionRegistration): boolean => section.moduleKey === moduleKey,
+    )
   }
 
   /**
    * The main footer button of a module.
    * @param moduleKey - The active module.
-   * @returns The button, or null when the module keeps the core's demo-site button.
+   * @returns The button, or null when the module has none.
    */
   static primaryActionOf(moduleKey: ProductModuleKey): ProspectDrawerPrimaryActionRegistration | null {
     return registeredPrimaryActions.get(moduleKey) ?? null

@@ -9,6 +9,12 @@ const WEBSITES_PROSPECT_LIST_OPTIONS: ProspectListModuleOptions = {
   showsInboundDemand: false,
   hasChatWebsiteFilters: false,
   canBulkScanWebsites: false,
+  canBulkGenerateSites: true,
+}
+
+const WEBSITES_PROSPECT_LIST_OPTIONS_WITHOUT_SITE_GENERATION: ProspectListModuleOptions = {
+  ...WEBSITES_PROSPECT_LIST_OPTIONS,
+  canBulkGenerateSites: false,
 }
 
 const WEBSITES_PROSPECT_SEARCH_OPTIONS: ProspectSearchModuleOptions = {
@@ -44,10 +50,17 @@ export class ProspectingOptionsRegistry {
   /**
    * The list options of a module.
    * @param moduleKey - The active module.
-   * @returns Its options, or the websites module's.
+   * @returns Its options, or the websites module's (without the demo-site generation outside that module).
    */
   static listOptionsOf(moduleKey: ProductModuleKey): ProspectListModuleOptions {
-    return registeredListOptions.get(moduleKey) ?? WEBSITES_PROSPECT_LIST_OPTIONS
+    const registeredOptions: ProspectListModuleOptions | undefined = registeredListOptions.get(moduleKey)
+
+    if (registeredOptions) {
+      return registeredOptions
+    }
+    return moduleKey === WEBSITES_MODULE_KEY
+      ? WEBSITES_PROSPECT_LIST_OPTIONS
+      : WEBSITES_PROSPECT_LIST_OPTIONS_WITHOUT_SITE_GENERATION
   }
 
   /**
