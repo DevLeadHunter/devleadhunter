@@ -1,6 +1,8 @@
 <template>
-  <div class="mx-auto flex min-h-full w-full max-w-180 flex-col">
-    <header class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+  <div
+    class="flex min-h-full w-full flex-col @6xl:grid @6xl:grid-cols-[minmax(0,1fr)_18rem] @6xl:grid-rows-[auto_minmax(0,1fr)] @6xl:gap-x-10"
+  >
+    <header class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 @6xl:col-span-2">
       <div class="min-w-0">
         <h1 class="app-page-title">{{ MODULE_ASSISTANT_LABEL }}</h1>
         <p v-if="!hasStartedConversation && home !== null" class="mt-1.5 text-sm text-[var(--app-ink-soft)]">
@@ -18,134 +20,184 @@
       </button>
     </header>
 
-    <section v-if="!hasStartedConversation" class="mt-5" aria-label="Suggestions de questions">
-      <UiLoader v-if="home === null && isLoadingHome" label="Chargement de l’assistant…" />
-      <template v-else-if="home !== null">
-        <p class="app-label mb-2.5">Suggestions</p>
-        <div class="flex flex-col gap-3">
-          <button
-            v-for="suggestion in home.suggestions"
-            :key="suggestion.label"
-            type="button"
-            class="flex min-h-16 w-full cursor-pointer items-center gap-3.5 rounded-2xl border border-[var(--app-line)] bg-[var(--app-surface)] py-3 pr-4 pl-3 text-left transition-colors hover:border-[var(--app-ink-soft)] focus-visible:border-[var(--app-ink)] focus-visible:outline-none"
-            @click="sendQuestion(suggestion.label)"
-          >
-            <span
-              class="flex size-10 shrink-0 items-center justify-center rounded-xl"
-              :class="MODULE_ASSISTANT_TONE_CLASSES[suggestion.tone]"
-              aria-hidden="true"
-            >
-              <UIcon :name="suggestion.icon" class="size-5" />
-            </span>
-            <span class="min-w-0 flex-1 text-sm leading-normal text-[var(--app-ink)]">{{ suggestion.label }}</span>
-            <UIcon
-              name="i-lucide-corner-down-left"
-              class="size-4 shrink-0 text-[var(--app-ink-soft)]"
-              aria-hidden="true"
-            />
-          </button>
-        </div>
-      </template>
-    </section>
-
-    <div v-else class="mt-5 flex flex-col gap-7" aria-live="polite">
-      <article
-        v-for="(exchange, exchangeIndex) in exchanges"
-        :key="exchange.id"
-        ref="exchangeElements"
-        class="flex scroll-mt-5 flex-col gap-4"
-        :class="{ 'min-h-[calc(100dvh-19rem)]': exchangeIndex === exchanges.length - 1 }"
-      >
-        <p
-          class="max-w-[86%] self-end rounded-[18px_18px_4px_18px] bg-[var(--app-surface-2)] px-3.5 py-2 text-sm text-[var(--app-ink)]"
-        >
-          {{ exchange.question }}
-        </p>
-
-        <div v-if="exchange.hasFailed" class="flex flex-col items-start gap-2">
-          <p class="text-[15px] leading-normal text-[var(--app-ink)]">
-            La réponse n’a pas pu être préparée. Vérifiez votre connexion et réessayez.
-          </p>
-          <button type="button" class="app-btn-secondary pointer-coarse:min-h-11" @click="retryExchange(exchange)">
-            <UIcon name="i-lucide-refresh-cw" class="size-4" aria-hidden="true" />
-            Réessayer
-          </button>
-        </div>
-
-        <p v-else-if="exchange.answer === null" class="flex items-center gap-2 text-sm text-[var(--app-ink-soft)]">
-          <UIcon
-            name="i-lucide-loader-circle"
-            class="size-4 animate-spin motion-reduce:animate-none"
-            aria-hidden="true"
-          />
-          Recherche en cours…
-        </p>
-
-        <div v-else class="flex flex-col gap-3.5">
-          <p class="text-[15px] leading-normal whitespace-pre-line text-[var(--app-ink)]">{{ exchange.answer.text }}</p>
-
-          <div v-if="exchange.answer.cards.length > 0" class="grid grid-cols-1 gap-3.5 @2xl:grid-cols-2">
-            <template v-for="(card, cardIndex) in exchange.answer.cards" :key="cardIndex">
-              <slot name="card" :card="card" />
-            </template>
-          </div>
-
-          <UiBarChart
-            v-if="exchange.answer.chart !== null"
-            :title="exchange.answer.chart.title"
-            :bars="exchange.answer.chart.bars"
-          />
-
-          <UiModuleAssistantHighlightCard
-            v-if="exchange.answer.highlight !== null"
-            :highlight="exchange.answer.highlight"
-          />
-
-          <div
-            v-if="exchangeIndex === exchanges.length - 1 && exchange.answer.next_questions.length > 0"
-            class="flex flex-col items-start gap-2"
-          >
+    <div class="flex min-w-0 flex-1 flex-col" :class="{ '@6xl:col-span-2': !hasStartedConversation }">
+      <section v-if="!hasStartedConversation" class="mt-5" aria-label="Suggestions de questions">
+        <UiLoader v-if="home === null && isLoadingHome" label="Chargement de l’assistant…" />
+        <template v-else-if="home !== null">
+          <p class="app-label mb-2.5">Suggestions</p>
+          <div class="grid grid-cols-1 gap-3 @4xl:grid-cols-2 @min-[90rem]:grid-cols-4">
             <button
-              v-for="nextQuestion in exchange.answer.next_questions"
-              :key="nextQuestion"
+              v-for="suggestion in home.suggestions"
+              :key="suggestion.label"
               type="button"
-              class="min-h-11 cursor-pointer rounded-full border border-[var(--app-line)] bg-[var(--app-surface)] px-4 py-2 text-left text-sm text-[var(--app-ink)] transition-colors hover:border-[var(--app-ink-soft)]"
-              @click="sendQuestion(nextQuestion)"
+              class="flex min-h-16 w-full cursor-pointer items-center gap-3.5 rounded-2xl border border-[var(--app-line)] bg-[var(--app-surface)] py-3 pr-4 pl-3 text-left transition-colors hover:border-[var(--app-ink-soft)] focus-visible:border-[var(--app-ink)] focus-visible:outline-none"
+              @click="sendQuestion(suggestion.label)"
             >
-              {{ nextQuestion }}
+              <span
+                class="flex size-10 shrink-0 items-center justify-center rounded-xl"
+                :class="MODULE_ASSISTANT_TONE_CLASSES[suggestion.tone]"
+                aria-hidden="true"
+              >
+                <UIcon :name="suggestion.icon" class="size-5" />
+              </span>
+              <span class="min-w-0 flex-1 text-sm leading-normal text-[var(--app-ink)]">{{ suggestion.label }}</span>
+              <UIcon
+                name="i-lucide-corner-down-left"
+                class="size-4 shrink-0 text-[var(--app-ink-soft)]"
+                aria-hidden="true"
+              />
             </button>
           </div>
+        </template>
+      </section>
+
+      <div v-else class="mt-5 flex flex-col gap-7" aria-live="polite">
+        <article
+          v-for="(exchange, exchangeIndex) in exchanges"
+          :key="exchange.id"
+          ref="exchangeElements"
+          class="flex scroll-mt-5 flex-col gap-4 @6xl:not-first:border-t @6xl:not-first:border-[var(--app-line)] @6xl:not-first:pt-7"
+          :class="{ 'min-h-[calc(100dvh-19rem)]': exchangeIndex === exchanges.length - 1 }"
+        >
+          <h2
+            class="max-w-[86%] self-end rounded-[18px_18px_4px_18px] bg-[var(--app-surface-2)] px-3.5 py-2 text-sm font-normal text-[var(--app-ink)] @6xl:max-w-[46rem] @6xl:self-start @6xl:rounded-none @6xl:bg-transparent @6xl:p-0 @6xl:text-xl @6xl:leading-snug @6xl:font-semibold"
+          >
+            {{ exchange.question }}
+          </h2>
+
+          <div v-if="exchange.hasFailed" class="flex flex-col items-start gap-2">
+            <p class="text-[15px] leading-normal text-[var(--app-ink)]">
+              La réponse n’a pas pu être préparée. Vérifiez votre connexion et réessayez.
+            </p>
+            <button type="button" class="app-btn-secondary pointer-coarse:min-h-11" @click="retryExchange(exchange)">
+              <UIcon name="i-lucide-refresh-cw" class="size-4" aria-hidden="true" />
+              Réessayer
+            </button>
+          </div>
+
+          <p v-else-if="exchange.answer === null" class="flex items-center gap-2 text-sm text-[var(--app-ink-soft)]">
+            <UIcon
+              name="i-lucide-loader-circle"
+              class="size-4 animate-spin motion-reduce:animate-none"
+              aria-hidden="true"
+            />
+            Recherche en cours…
+          </p>
+
+          <div v-else class="flex flex-col gap-3.5">
+            <p class="max-w-[46rem] text-[15px] leading-normal whitespace-pre-line text-[var(--app-ink)]">
+              {{ exchange.answer.text }}
+            </p>
+
+            <div
+              v-if="exchange.answer.cards.length > 0"
+              class="grid grid-cols-1 gap-3.5 @2xl:grid-cols-2 @min-[90rem]:grid-cols-3"
+            >
+              <template v-for="(card, cardIndex) in exchange.answer.cards" :key="cardIndex">
+                <slot name="card" :card="card" />
+              </template>
+            </div>
+
+            <UiBarChart
+              v-if="exchange.answer.chart !== null"
+              :title="exchange.answer.chart.title"
+              :bars="exchange.answer.chart.bars"
+            />
+
+            <UiModuleAssistantHighlightCard
+              v-if="exchange.answer.highlight !== null"
+              :highlight="exchange.answer.highlight"
+            />
+
+            <div
+              v-if="exchangeIndex === exchanges.length - 1 && exchange.answer.next_questions.length > 0"
+              class="flex flex-col items-start gap-2"
+            >
+              <button
+                v-for="nextQuestion in exchange.answer.next_questions"
+                :key="nextQuestion"
+                type="button"
+                class="min-h-11 cursor-pointer rounded-full border border-[var(--app-line)] bg-[var(--app-surface)] px-4 py-2 text-left text-sm text-[var(--app-ink)] transition-colors hover:border-[var(--app-ink-soft)]"
+                @click="sendQuestion(nextQuestion)"
+              >
+                {{ nextQuestion }}
+              </button>
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <form
+        class="sticky bottom-0 mt-auto bg-[var(--app-bg)] pt-3 pb-1 shadow-[0_2.5rem_0_0_var(--app-bg)]"
+        @submit.prevent="submitDraftQuestion"
+      >
+        <div
+          class="flex min-h-12.5 items-center gap-1.5 rounded-full border border-[var(--app-line)] bg-[var(--app-surface)] pr-1.5 pl-4 focus-within:border-[var(--app-ink-soft)] @6xl:max-w-[60rem]"
+        >
+          <input
+            v-model="draftQuestion"
+            type="text"
+            enterkeyhint="send"
+            autocomplete="off"
+            :maxlength="MODULE_ASSISTANT_QUESTION_MAXIMUM_LENGTH"
+            placeholder="Posez votre question"
+            aria-label="Votre question"
+            class="h-11 min-w-0 flex-1 border-0 bg-transparent text-base text-[var(--app-ink)] outline-none placeholder:text-[var(--app-ink-soft)]"
+          />
+          <button
+            type="submit"
+            :disabled="!canSubmitDraftQuestion"
+            aria-label="Envoyer la question"
+            class="flex size-9.5 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--app-btn-bg)] text-[var(--app-btn-text)] transition-opacity disabled:cursor-default disabled:opacity-40"
+          >
+            <UIcon name="i-lucide-arrow-up" class="size-5" aria-hidden="true" />
+          </button>
         </div>
-      </article>
+      </form>
     </div>
 
-    <form
-      class="sticky bottom-0 mt-auto bg-[var(--app-bg)] pt-3 pb-1 shadow-[0_2.5rem_0_0_var(--app-bg)]"
-      @submit.prevent="submitDraftQuestion"
+    <aside
+      v-if="hasStartedConversation"
+      class="hidden @6xl:sticky @6xl:top-0 @6xl:flex @6xl:flex-col @6xl:gap-6 @6xl:self-start @6xl:pt-5"
+      aria-label="Raccourcis de la conversation"
     >
-      <div
-        class="flex min-h-12.5 items-center gap-1.5 rounded-full border border-[var(--app-line)] bg-[var(--app-surface)] pr-1.5 pl-4 focus-within:border-[var(--app-ink-soft)]"
-      >
-        <input
-          v-model="draftQuestion"
-          type="text"
-          enterkeyhint="send"
-          autocomplete="off"
-          :maxlength="MODULE_ASSISTANT_QUESTION_MAXIMUM_LENGTH"
-          placeholder="Posez votre question"
-          aria-label="Votre question"
-          class="h-11 min-w-0 flex-1 border-0 bg-transparent text-base text-[var(--app-ink)] outline-none placeholder:text-[var(--app-ink-soft)]"
-        />
+      <section v-if="home !== null && home.suggestions.length > 0" class="flex flex-col gap-2">
+        <p class="app-label">Suggestions</p>
         <button
-          type="submit"
-          :disabled="!canSubmitDraftQuestion"
-          aria-label="Envoyer la question"
-          class="flex size-9.5 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--app-btn-bg)] text-[var(--app-btn-text)] transition-opacity disabled:cursor-default disabled:opacity-40"
+          v-for="suggestion in home.suggestions"
+          :key="suggestion.label"
+          type="button"
+          :disabled="isAwaitingAnswer"
+          class="flex w-full cursor-pointer items-center gap-3 rounded-xl border border-[var(--app-line)] bg-[var(--app-surface)] p-2.5 text-left transition-colors hover:border-[var(--app-ink-soft)] focus-visible:border-[var(--app-ink)] focus-visible:outline-none disabled:cursor-default disabled:opacity-60"
+          @click="sendQuestion(suggestion.label)"
         >
-          <UIcon name="i-lucide-arrow-up" class="size-5" aria-hidden="true" />
+          <span
+            class="flex size-8 shrink-0 items-center justify-center rounded-lg"
+            :class="MODULE_ASSISTANT_TONE_CLASSES[suggestion.tone]"
+            aria-hidden="true"
+          >
+            <UIcon :name="suggestion.icon" class="size-4" />
+          </span>
+          <span class="min-w-0 flex-1 text-sm leading-snug text-[var(--app-ink)]">{{ suggestion.label }}</span>
         </button>
-      </div>
-    </form>
+      </section>
+
+      <nav class="flex flex-col gap-1" aria-label="Questions de la conversation">
+        <p class="app-label mb-1">Dans cette conversation</p>
+        <button
+          v-for="(exchange, exchangeIndex) in exchanges"
+          :key="exchange.id"
+          type="button"
+          class="flex w-full cursor-pointer items-start gap-2.5 rounded-lg px-2 py-1.5 text-left text-sm text-[var(--app-ink-soft)] transition-colors hover:bg-[var(--app-surface-2)] hover:text-[var(--app-ink)]"
+          @click="scrollToExchange(exchangeIndex)"
+        >
+          <span class="w-4 shrink-0 text-right text-xs leading-5 text-[var(--app-faint)] tabular-nums">
+            {{ exchangeIndex + 1 }}
+          </span>
+          <span class="min-w-0 flex-1 leading-5 [overflow-wrap:anywhere]">{{ exchange.question }}</span>
+        </button>
+      </nav>
+    </aside>
   </div>
 </template>
 
@@ -231,6 +283,14 @@ async function loadAssistantHome(): Promise<void> {
 async function revealLastExchange(): Promise<void> {
   await nextTick()
   exchangeElements.value?.at(-1)?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+}
+
+/**
+ * Bring an exchange of the conversation to the top of the screen.
+ * @param exchangeIndex - Its place in the conversation.
+ */
+function scrollToExchange(exchangeIndex: number): void {
+  exchangeElements.value?.at(exchangeIndex)?.scrollIntoView({ block: 'start', behavior: 'smooth' })
 }
 
 /**
