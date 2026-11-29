@@ -225,11 +225,12 @@ export class EmailHealthService {
   /**
    * Fetch the daily trend series (cohort by send day).
    * @param periodDays - Rolling window: 7, 30 or 90 days.
+   * @param moduleKey - Count only the emails of this module; every module when absent.
    * @returns The daily points.
    */
-  static async getEmailHealthTrends(periodDays: number): Promise<{ days: EmailHealthTrendDay[] }> {
+  static async getEmailHealthTrends(periodDays: number, moduleKey?: string): Promise<{ days: EmailHealthTrendDay[] }> {
     return ApiClient.get<{ days: EmailHealthTrendDay[] }>('/api/v1/email-health/trends', {
-      params: { period_days: periodDays },
+      params: { period_days: periodDays, module_key: moduleKey },
     })
   }
 

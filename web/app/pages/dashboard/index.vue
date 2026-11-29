@@ -306,6 +306,7 @@ import { EmailHealthService } from '~/services/emailHealthService'
 import { ProspectsService } from '~/services/prospectsService'
 import { useDrawerStackStore } from '~/stores/drawerStack'
 import { PROSPECT_SEARCH_PAGE_PATH } from '~/constants/prospectSearch'
+import { WEBSITES_MODULE_KEY } from '~/constants/productModules'
 
 definePageMeta({
   layout: 'dashboard',
@@ -513,7 +514,9 @@ async function load(): Promise<void> {
     ] = await Promise.all([
       DashboardService.getDashboardStats(periodDays.value),
       DashboardService.getHotLeads().catch((): { items: HotLead[] } => ({ items: [] })),
-      EmailHealthService.getEmailHealthTrends(30).catch((): { days: EmailHealthTrendDay[] } => ({ days: [] })),
+      EmailHealthService.getEmailHealthTrends(30, WEBSITES_MODULE_KEY).catch((): { days: EmailHealthTrendDay[] } => ({
+        days: [],
+      })),
     ])
     stats.value = statsData
     hotLeads.value = leads.items

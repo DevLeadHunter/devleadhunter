@@ -8,6 +8,7 @@ from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session
 
 from core.database import get_db
+from core.product_modules.contract import WEBSITES_MODULE_KEY
 from enums.demo_site_status import DemoSiteStatus
 from enums.order_status import WON_STATUSES
 from models.campaign import Campaign, CampaignStatus
@@ -83,8 +84,10 @@ async def dashboard_stats(
     )
 
     def _email_count(column) -> int:
-        """Count logs whose ``column`` is set, restricted to the window."""
-        stmt = select(EmailLog.id).where(EmailLog.user_id == uid, column.isnot(None))
+        """Count the websites module's logs whose ``column`` is set, restricted to the window."""
+        stmt = select(EmailLog.id).where(
+            EmailLog.user_id == uid, EmailLog.module_key == WEBSITES_MODULE_KEY, column.isnot(None)
+        )
         if since is not None:
             stmt = stmt.where(column >= since)
         return _count(db, stmt)
@@ -116,10 +119,12 @@ async def dashboard_stats(
 
 
 def _daily_counts(db: Session, uid: int, column, since: date) -> dict[str, int]:
-    """Return a {YYYY-MM-DD: count} map of rows whose ``column`` day is >= ``since``."""
+    """Return a {YYYY-MM-DD: count} map of the websites module's rows whose ``column`` day is >= ``since``."""
     day = func.date(column)
     rows = db.execute(
-        select(day, func.count()).where(EmailLog.user_id == uid, column.isnot(None), day >= since).group_by(day)
+        select(day, func.count())
+        .where(EmailLog.user_id == uid, EmailLog.module_key == WEBSITES_MODULE_KEY, column.isnot(None), day >= since)
+        .group_by(day)
     ).all()
     return {str(d): int(c or 0) for d, c in rows}
 
@@ -130,7 +135,7 @@ async def dashboard_activity(
     current_user: User = Depends(get_current_active_user),
     db: Session = Depends(get_db),
 ) -> DashboardActivityResponse:
-    """Return the daily email activity (sent/opened/clicked) over the last ``days`` days."""
+    """Return the websites module's daily email activity (sent/opened/clicked) over the last ``days`` days."""
     uid = current_user.id
     today = datetime.now(UTC).date()
     start = today - timedelta(days=days - 1)

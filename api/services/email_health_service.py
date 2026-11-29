@@ -300,7 +300,7 @@ class EmailHealthService:
     # Trends                                                             #
     # ------------------------------------------------------------------ #
 
-    def trends(self, db: Session, user_id: int, period_days: int = 30) -> dict[str, Any]:
+    def trends(self, db: Session, user_id: int, period_days: int = 30, module_key: str | None = None) -> dict[str, Any]:
         """Daily cohort series (per send day) for the trend charts.
 
         Bounces/complaints are attributed to the day the email was SENT, so a
@@ -310,12 +310,16 @@ class EmailHealthService:
             db: Database session.
             user_id: Owner of the logs.
             period_days: Rolling window (7/30/90).
+            module_key: Count only the emails filed under this module; None counts every module.
 
         Returns:
             One point per day: counts + derived rates.
         """
         since = datetime.utcnow() - timedelta(days=period_days)
         day = func.date(func.coalesce(EmailLog.sent_at, EmailLog.created_at))
+        filters = [EmailLog.user_id == user_id, func.coalesce(EmailLog.sent_at, EmailLog.created_at) >= since]
+        if module_key is not None:
+            filters.append(EmailLog.module_key == module_key)
 
         rows = (
             db.query(
@@ -375,10 +379,7 @@ class EmailHealthService:
                     )
                 ),
             )
-            .filter(
-                EmailLog.user_id == user_id,
-                func.coalesce(EmailLog.sent_at, EmailLog.created_at) >= since,
-            )
+            .filter(*filters)
             .group_by(day)
             .order_by(day)
             .all()

@@ -6,6 +6,7 @@ export type TemplateOption = {
   name: string
   subject: string
   is_active: boolean
+  module: string
 }
 
 export type CampaignQueueRow = CampaignQueueItem & {

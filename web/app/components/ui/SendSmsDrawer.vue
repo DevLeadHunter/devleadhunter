@@ -231,14 +231,17 @@ async function loadConfig(): Promise<void> {
 }
 
 /**
- * Load the library templates offered for a linked prospect, labelled by touch.
+ * Load the open module's library templates offered for a linked prospect, labelled by touch.
  * @returns A promise that resolves once the options are set.
  */
 async function loadTemplates(): Promise<void> {
   if (!props.prospect) return
   try {
     const templates: SmsTemplate[] = await SmsService.listTemplates()
-    templateOptions.value = templates.map(
+    const moduleTemplates: SmsTemplate[] = moduleStore.hasSmsTemplates(moduleStore.activeKey)
+      ? templates.filter((template: SmsTemplate): boolean => template.module === moduleStore.activeKey)
+      : templates
+    templateOptions.value = moduleTemplates.map(
       (template: SmsTemplate): SelectFieldOption<string> => ({
         value: template.key,
         label: `${template.category === 'first_contact' ? 'Premier contact' : 'Relance'} · ${template.name}`,

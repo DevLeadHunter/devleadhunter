@@ -114,11 +114,12 @@ async def email_health_overview(
 @router.get("/trends", summary="Daily send/bounce/complaint series")
 async def email_health_trends(
     period_days: int = Query(30, description="Rolling window: 7, 30 or 90 days"),
+    module_key: str | None = Query(None, description="Keep the emails filed under this module"),
     current_user: User = Depends(require_auth),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     """Cohort-by-send-day series for the trend charts."""
-    return email_health_service.trends(db, current_user.id, _validated_period(period_days))
+    return email_health_service.trends(db, current_user.id, _validated_period(period_days), module_key)
 
 
 @router.get("/providers", summary="Deliverability per recipient mailbox provider")
