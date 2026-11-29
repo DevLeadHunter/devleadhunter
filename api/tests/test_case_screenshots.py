@@ -1,0 +1,265 @@
+"""The photographs a product module's own page of a case shows (a site's sheet), next to those of its notifications."""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Iterator
+from datetime import timedelta
+from typing import Any, ClassVar
+
+import pytest
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import Session, sessionmaker
+
+import services.case_screenshots_service as case_screenshots_module
+from core.clock import naive_utc_now
+from core.product_modules.contract import ProductModule
+from core.product_modules.notification_detail import NotificationProblemPhotograph, NotificationProblemView
+from core.product_modules.registry import product_module_registry
+from models.module_case_screenshots import ModuleCaseScreenshots
+from models.notification import Notification
+from models.user import User
+from services.case_screenshots_service import CaseScreenshotsService
+from services.notification_detail_service import NotificationDetailService
+from services.r2_storage_service import r2_storage
+from services.site_screenshot_service import (
+    ScreenshotFolder,
+    SiteScreenshot,
+    SiteScreenshotError,
+    SiteScreenshotService,
+)
+
+_WEBSITE: str = "https://www.entreprise.test/"
+_CASE_KEY: str = "site-7"
+_MODULE_KEY: str = "fake-module"
+_PROBLEM: NotificationProblemView = NotificationProblemView(
+    label="Ce qui est caché dans la page d’accueil", data={"point_key": "hacked"}
+)
+
+
+class _FakeModule(ProductModule):
+    """A product module whose cases are sites, one of them hacked."""
+
+    key: ClassVar[str] = _MODULE_KEY
+    label: ClassVar[str] = "Module factice"
+
+    async def notification_problem_page(self, website_url: str, problem_view: NotificationProblemView) -> str | None:
+        return "<html><body><section>Liens cachés</section></body></html>"
+
+
+@pytest.fixture
+def fake_module() -> Iterator[_FakeModule]:
+    """The fake module, installed on the core's registry."""
+    module: _FakeModule = _FakeModule()
+    product_module_registry.use([module])
+    yield module
+    product_module_registry.use([])
+
+
+@pytest.fixture
+def owner(db: Session) -> User:
+    """The owner of the cases."""
+    user = User(name="Camille Martin", email="owner@example.com", hashed_password="x", role="USER")
+    db.add(user)
+    db.commit()
+    return user
+
+
+@pytest.fixture
+def service(engine: Engine, monkeypatch: pytest.MonkeyPatch) -> CaseScreenshotsService:
+    """A fresh service whose own sessions open on the test's database."""
+    monkeypatch.setattr(case_screenshots_module, "SessionLocal", sessionmaker(bind=engine))
+    return CaseScreenshotsService()
+
+
+@pytest.fixture
+def deleted_files(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """The bucket, configured, which only records the files it is asked to delete."""
+    deleted: list[str] = []
+    monkeypatch.setattr(r2_storage, "is_configured", lambda: True)
+    monkeypatch.setattr(r2_storage, "delete_many", deleted.extend)
+    return deleted
+
+
+@pytest.fixture
+def folders_photographed(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Captures that always succeed, without Google or the bucket; returns the folder of each capture of a site."""
+    folders: list[str] = []
+
+    async def capture(
+        _self: SiteScreenshotService, website_url: str, *, folder: ScreenshotFolder
+    ) -> list[SiteScreenshot]:
+        folders.append(folder.path)
+        return [
+            SiteScreenshot(
+                view="desktop",
+                url=f"https://bucket.example/{len(folders)}/{folder.case_key}-desktop.webp",
+                full_url=None,
+                key=f"{folder.path}/{len(folders)}/{folder.case_key}-desktop.webp",
+                full_key=None,
+            )
+        ]
+
+    async def capture_page(_self: SiteScreenshotService, page_html: str, *, folder: ScreenshotFolder) -> SiteScreenshot:
+        return SiteScreenshot(
+            view="problem",
+            url=f"https://bucket.example/{len(folders)}/{folder.case_key}-problem.webp",
+            full_url=None,
+            key=f"{folder.path}/{len(folders)}/{folder.case_key}-problem.webp",
+            full_key=None,
+        )
+
+    monkeypatch.setattr(SiteScreenshotService, "capture", capture)
+    monkeypatch.setattr(SiteScreenshotService, "capture_page", capture_page)
+    return folders
+
+
+def _page(
+    service: CaseScreenshotsService, db: Session, owner: User, problem_view: NotificationProblemView | None = None
+) -> dict[str, Any]:
+    """What the page shows when it is opened, once the photographs it started meanwhile are taken."""
+
+    async def run() -> dict[str, Any]:
+        shown = await service.page_screenshots(
+            db,
+            user_id=owner.id,
+            module_key=_MODULE_KEY,
+            case_key=_CASE_KEY,
+            website_url=_WEBSITE,
+            problem_view=problem_view,
+        )
+        await asyncio.gather(*list(service._background_tasks))  # pyright: ignore[reportPrivateUsage]
+        return shown.model_dump()
+
+    return asyncio.run(run())
+
+
+def _age_the_photographs(db: Session, age: timedelta) -> None:
+    """Move the photographs of the page back in time."""
+    row: ModuleCaseScreenshots = db.query(ModuleCaseScreenshots).one()
+    db.refresh(row)
+    row.entry = {**row.entry, "started_at": (naive_utc_now() - age).isoformat()}
+    db.commit()
+
+
+@pytest.mark.usefixtures("fake_module", "deleted_files")
+class TestThePhotographsOfACasePage:
+    def test_the_first_opening_takes_them_in_the_module_s_folder_and_the_next_one_shows_them(
+        self, service: CaseScreenshotsService, db: Session, owner: User, folders_photographed: list[str]
+    ) -> None:
+        first: dict[str, Any] = _page(service, db, owner, _PROBLEM)
+        second: dict[str, Any] = _page(service, db, owner, _PROBLEM)
+
+        assert first == {"status": "pending", "items": [], "failure": None}
+        assert second["status"] == "ready"
+        assert [(item["view"], item["label"]) for item in second["items"]] == [
+            ("problem", "Ce qui est caché dans la page d’accueil"),
+            ("desktop", "Sur ordinateur"),
+        ]
+        assert folders_photographed == [f"images/cases/{_MODULE_KEY}/{owner.id}"]
+
+    def test_they_are_taken_again_once_a_week_old_and_the_old_files_are_deleted(
+        self,
+        service: CaseScreenshotsService,
+        db: Session,
+        owner: User,
+        folders_photographed: list[str],
+        deleted_files: list[str],
+    ) -> None:
+        _page(service, db, owner)
+        _age_the_photographs(db, timedelta(days=6))
+        six_days_old: dict[str, Any] = _page(service, db, owner)
+        _age_the_photographs(db, timedelta(days=8))
+        eight_days_old: dict[str, Any] = _page(service, db, owner)
+
+        assert (six_days_old["status"], eight_days_old["status"]) == ("ready", "pending")
+        assert len(folders_photographed) == 2
+        assert deleted_files == [f"images/cases/{_MODULE_KEY}/{owner.id}/1/{_CASE_KEY}-desktop.webp"]
+
+    def test_a_problem_that_appeared_is_photographed_but_not_twice_within_the_hour(
+        self, service: CaseScreenshotsService, db: Session, owner: User, folders_photographed: list[str]
+    ) -> None:
+        _page(service, db, owner)
+        within_the_hour: dict[str, Any] = _page(service, db, owner, _PROBLEM)
+        _age_the_photographs(db, timedelta(hours=2))
+        two_hours_later: dict[str, Any] = _page(service, db, owner, _PROBLEM)
+        with_the_problem: dict[str, Any] = _page(service, db, owner, _PROBLEM)
+
+        assert (within_the_hour["status"], two_hours_later["status"]) == ("ready", "pending")
+        assert [item["view"] for item in with_the_problem["items"]] == ["problem", "desktop"]
+        assert len(folders_photographed) == 2
+
+    def test_a_failure_is_shown_for_an_hour_then_tried_again(
+        self, service: CaseScreenshotsService, db: Session, owner: User, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        attempts: list[str] = []
+
+        async def refuse(
+            _self: SiteScreenshotService, website_url: str, *, folder: ScreenshotFolder
+        ) -> list[SiteScreenshot]:
+            attempts.append(website_url)
+            raise SiteScreenshotError("Le site ne répond pas.")
+
+        monkeypatch.setattr(SiteScreenshotService, "capture", refuse)
+        _page(service, db, owner)
+        failed: dict[str, Any] = _page(service, db, owner)
+        _age_the_photographs(db, timedelta(hours=2))
+        tried_again: dict[str, Any] = _page(service, db, owner)
+
+        assert failed == {"status": "failed", "items": [], "failure": "Le site ne répond pas."}
+        assert tried_again["status"] == "pending"
+        assert attempts == [_WEBSITE, _WEBSITE]
+
+    def test_the_photograph_of_the_problem_is_the_newest_of_the_page_and_the_notifications(
+        self, service: CaseScreenshotsService, db: Session, owner: User, folders_photographed: list[str]
+    ) -> None:
+        notification: Notification = Notification(
+            user_id=owner.id,
+            category=_MODULE_KEY,
+            level="warning",
+            title="Entreprise Test",
+            body="Site piraté",
+            url="/dashboard/fake/sites/7",
+            attachments={
+                _CASE_KEY: {
+                    "status": "ready",
+                    "version": 2,
+                    "website_url": _WEBSITE,
+                    "started_at": (naive_utc_now() - timedelta(days=3)).isoformat(),
+                    "items": [{"view": "problem", "label": "Le problème", "url": "https://bucket.example/old.webp"}],
+                }
+            },
+        )
+        db.add(notification)
+        db.commit()
+        from_the_notification: NotificationProblemPhotograph | None = (
+            NotificationDetailService().latest_problem_photograph(
+                db, user_id=owner.id, module_key=_MODULE_KEY, case_key=_CASE_KEY
+            )
+        )
+        _page(service, db, owner, _PROBLEM)
+        from_the_page: NotificationProblemPhotograph | None = NotificationDetailService().latest_problem_photograph(
+            db, user_id=owner.id, module_key=_MODULE_KEY, case_key=_CASE_KEY
+        )
+
+        assert from_the_notification is not None and from_the_notification.url == "https://bucket.example/old.webp"
+        assert from_the_page is not None and from_the_page.url.endswith(f"{_CASE_KEY}-problem.webp")
+
+    def test_the_photographs_of_a_page_not_opened_for_ninety_days_are_deleted_with_their_files(
+        self,
+        service: CaseScreenshotsService,
+        db: Session,
+        owner: User,
+        folders_photographed: list[str],
+        deleted_files: list[str],
+    ) -> None:
+        _page(service, db, owner)
+        row: ModuleCaseScreenshots = db.query(ModuleCaseScreenshots).one()
+        row.updated_at = naive_utc_now() - timedelta(days=91)
+        db.commit()
+
+        service.purge_unopened_pages()
+
+        db.expire_all()
+        assert db.query(ModuleCaseScreenshots).count() == 0
+        assert deleted_files == [f"images/cases/{_MODULE_KEY}/{owner.id}/1/{_CASE_KEY}-desktop.webp"]

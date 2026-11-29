@@ -1076,7 +1076,9 @@ notification_service = NotificationService()
 
 
 async def run_daily_recap_loop() -> None:
-    """Fire the daily recap + purge old notifications, once a day at the configured UTC hour."""
+    """Fire the daily recap + purge old notifications and unopened case pages' photographs, daily at the set UTC hour."""
+    from services.case_screenshots_service import case_screenshots_service
+
     while True:
         now = datetime.utcnow()
         target = now.replace(hour=settings.daily_recap_hour_utc, minute=0, second=0, microsecond=0)
@@ -1086,5 +1088,6 @@ async def run_daily_recap_loop() -> None:
         try:
             await notification_service.send_daily_recap()
             notification_service.purge_old()
+            await asyncio.to_thread(case_screenshots_service.purge_unopened_pages)
         except Exception as exc:
             logger.warning("daily recap loop error: %s", exc)

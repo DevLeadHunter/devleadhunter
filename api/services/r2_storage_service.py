@@ -41,6 +41,8 @@ class R2StorageService:
         images/profile/{user_id}.jpg             profile photo, the bubble on the email thumbnails
         images/support/{yyyy}/{mm}/{uuid}.{ext}  support ticket attachments
         images/prospects/{prospect_id}/{hash}.jpg   rehosted enrichment photos (Facebook/Google)
+        images/notifications/{notification_id}/{case}-{view}-{id}.webp   screenshots of a notification's page
+        images/cases/{module_key}/{user_id}/{case}-{view}-{id}.webp      screenshots of a module's page of a case
         uploads/manual/{yyyy}/{mm}/{uuid}.{ext}  files uploaded by hand from the storage page
 
     boto3 calls block, so async callers must go through the `*_async` methods.
@@ -54,6 +56,7 @@ class R2StorageService:
     IMAGES_PROSPECTS_PREFIX = "images/prospects"
     MANUAL_UPLOADS_PREFIX = "uploads/manual"
     IMAGES_NOTIFICATIONS_PREFIX = "images/notifications"
+    IMAGES_CASES_PREFIX = "images/cases"
 
     def __init__(self) -> None:
         self._client: Any = None
@@ -270,41 +273,68 @@ class R2StorageService:
         return f"{cls.prospect_photos_prefix(prospect_id)}{digest}{extension}"
 
     @classmethod
-    def notification_screenshot_key(cls, notification_id: int, case_key: str, view: str) -> str:
+    def notification_screenshots_folder(cls, notification_id: int) -> str:
         """
-        Build the key of a screenshot taken for a notification's detail page.
+        Build the folder of the screenshots taken for a notification's detail page.
 
         Args:
-            notification_id: The notification, whose id folders its screenshots (purged with it).
-            case_key: The case of the notification the screenshot shows.
+            notification_id: The notification, whose screenshots are purged with it.
+
+        Returns:
+            The folder, without a trailing slash.
+        """
+        return f"{cls.IMAGES_NOTIFICATIONS_PREFIX}/{notification_id}"
+
+    @classmethod
+    def case_screenshots_folder(cls, module_key: str, user_id: int) -> str:
+        """
+        Build the folder of the screenshots taken for a product module's own page of its cases (a site's sheet).
+
+        Args:
+            module_key: The module.
+            user_id: The owner of the cases.
+
+        Returns:
+            The folder, without a trailing slash.
+        """
+        return f"{cls.IMAGES_CASES_PREFIX}/{module_key}/{user_id}"
+
+    @classmethod
+    def screenshot_key(cls, folder: str, case_key: str, view: str) -> str:
+        """
+        Build the key of a screenshot of a case.
+
+        Args:
+            folder: The folder of the screenshots (a notification's, or a module's page of its cases).
+            case_key: The case the screenshot shows.
             view: What it shows (« desktop », « mobile », « desktop-full », « problem »).
 
         Returns:
             A unique object key: a screenshot taken again never reuses the address a browser may have cached.
         """
-        return cls._notification_file_key(notification_id, case_key, view, "webp")
+        return cls._screenshot_file_key(folder, case_key, view, "webp")
 
     @classmethod
-    def notification_problem_page_key(cls, notification_id: int, case_key: str) -> str:
+    def problem_page_key(cls, folder: str, case_key: str) -> str:
         """
-        Build the key of the page a notification's problem is photographed on, kept only during the photograph.
+        Build the key of the page a case's problem is photographed on, kept only during the photograph.
 
         Args:
-            notification_id: The notification.
+            folder: The folder of the case's screenshots.
             case_key: The case whose problem the page shows.
 
         Returns:
-            A unique object key, next to the notification's screenshots.
+            A unique object key, next to the case's screenshots.
         """
-        return cls._notification_file_key(notification_id, case_key, "problem-page", "html")
+        return cls._screenshot_file_key(folder, case_key, "problem-page", "html")
 
-    @classmethod
-    def _notification_file_key(cls, notification_id: int, case_key: str, view: str, extension: str) -> str:
-        """A unique key in the folder of a notification's files, the case key reduced to safe characters."""
+    @staticmethod
+    def _screenshot_file_key(folder: str, case_key: str, view: str, extension: str) -> str:
+        """A unique key in a folder of screenshots, the case key reduced to safe characters."""
         safe_case_key: str = "".join(
             character if character.isalnum() or character == "-" else "-" for character in case_key
         )
-        return f"{cls.IMAGES_NOTIFICATIONS_PREFIX}/{notification_id}/{safe_case_key}-{view}-{uuid.uuid4().hex[:10]}.{extension}"
+        return f"{folder}/{safe_case_key}-{view}-{uuid.uuid4().hex[:10]}.{extension}"
 
     @staticmethod
     def public_url(key: str) -> str:

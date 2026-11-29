@@ -41,7 +41,11 @@ chargement est écarté (raison visible sur la page Modules) et le cœur tourne 
   Un cas qui porte un `problem_view` est aussi photographié sur la page que le module construit pour montrer son
   problème (`notification_problem_page`, par exemple les liens cachés d'un site piraté, montrés dans un cadre) : le
   cœur la dépose dans le bucket le temps de la photo, puis l'efface. Un module retrouve cette photo pour la montrer
-  ailleurs avec `notification_detail_service.latest_problem_photograph` (la page envoyée au prospect). Le mail écrit
+  ailleurs avec `notification_detail_service.latest_problem_photograph` (la page envoyée au prospect) : la plus récente
+  de celles de ses notifications et de sa propre page du cas. Cette page (la fiche d'un site) obtient ses photos par
+  `case_screenshots_service.page_screenshots` (même prise de vue, `services/case_screenshots_service.py`) : gardées dans
+  `module_case_screenshots`, dossier `images/cases/{module}/{utilisateur}`, reprises au bout de sept jours ou quand le
+  site ou son problème change, effacées après 90 jours sans ouverture. Le mail écrit
   pour un cas est gardé sur la notification (`notifications.email_drafts`) jusqu'à son envoi ; Claude l'écrit en tâche
   de fond, qu'un volet fermé n'arrête pas. Un mail programmé pour plus tard passe par les envois programmés du cœur
   (`scheduled_emails`, `kind = notification_email`), qui le confient au module à l'heure dite.
@@ -131,6 +135,11 @@ du cœur. Jamais de fichier de layer au même chemin qu'un fichier du cœur : l'
 
 L'assistant d'un module se monte avec `UiModuleAssistantChat` : le module dessine ses fiches par le slot `card`, et
 la relecture des mails qu'un outil a préparés par le slot `email-review` (`emailReview`, `exchangeId`).
+
+Un mail écrit par l'IA se suit avec le composable `useEmailDraft` : écriture en direct, retouches gardées, « Réécrire »,
+envoi maintenant ou proposé au lendemain 9 h. Il prend une `EmailDraftSource` (`types/EmailDraft.ts`) qui dit où le
+mail s'écrit, se garde et part : `NotificationsService.caseEmailSource` pour le cas d'une notification, la source du
+module pour sa propre page (la fiche d'un site d'Entretien de sites).
 
 `DLH_PRODUCT_MODULES_DISABLED=1` construit une application sans aucun layer, le cœur seul : c'est la preuve que le
 cœur ne dépend d'aucun fichier de module.

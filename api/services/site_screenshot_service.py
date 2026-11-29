@@ -1,6 +1,6 @@
 """
-Photographs a public website, on a computer and on a phone, for a notification's detail page, and the page a module
-builds to show a case's problem.
+Photographs a public website, on a computer and on a phone, for a notification's detail page or a product module's
+own page of a case, and the page a module builds to show a case's problem.
 
 Google PageSpeed Insights loads the page in its own browser and hands back the whole page as an image: nothing runs
 a browser on the server, whose memory is shared with other projects. The top of each page (what a visitor sees
@@ -53,6 +53,20 @@ class SiteScreenshot:
 
 
 @dataclass(frozen=True)
+class ScreenshotFolder:
+    """
+    Where the photographs of a case are filed in the bucket.
+
+    Attributes:
+        path: The folder: a notification's, or a product module's page of its cases.
+        case_key: The case the photographs show.
+    """
+
+    path: str
+    case_key: str
+
+
+@dataclass(frozen=True)
 class _ScreenView:
     """How one view is asked of PageSpeed Insights and cut."""
 
@@ -89,13 +103,13 @@ class SiteScreenshotService:
     }
     _LIGHTHOUSE_ERROR_CODE: ClassVar[re.Pattern[str]] = re.compile(r"Lighthouse returned error: ([A-Z_]+)")
 
-    async def capture(self, website_url: str, *, key_prefix: tuple[int, str]) -> list[SiteScreenshot]:
+    async def capture(self, website_url: str, *, folder: ScreenshotFolder) -> list[SiteScreenshot]:
         """
         Photograph a site on a computer and on a phone.
 
         Args:
             website_url: The public address of the site.
-            key_prefix: The notification and the case the photographs are filed under.
+            folder: Where the photographs are filed.
 
         Returns:
             The photographs that could be taken, the computer first.
@@ -107,7 +121,7 @@ class SiteScreenshotService:
             raise SiteScreenshotError("Le stockage des captures n’est pas configuré.")
         async with httpx.AsyncClient(timeout=self.REQUEST_TIMEOUT_SECONDS) as client:
             outcomes: list[SiteScreenshot | BaseException] = await asyncio.gather(
-                *(self._capture_view(client, website_url, view, key_prefix) for view in self.VIEWS),
+                *(self._capture_view(client, website_url, view, folder) for view in self.VIEWS),
                 return_exceptions=True,
             )
         screenshots: list[SiteScreenshot] = [outcome for outcome in outcomes if isinstance(outcome, SiteScreenshot)]
@@ -119,13 +133,13 @@ class SiteScreenshotService:
         logger.warning("[SiteScreenshot] %s could not be photographed: %r", website_url, first_failure)
         raise SiteScreenshotError("La page n’a pas pu être photographiée.")
 
-    async def capture_page(self, page_html: str, *, key_prefix: tuple[int, str]) -> SiteScreenshot:
+    async def capture_page(self, page_html: str, *, folder: ScreenshotFolder) -> SiteScreenshot:
         """
         Photograph a page the core hosts only for the photograph: the page of a case's problem, brought into view.
 
         Args:
             page_html: The page.
-            key_prefix: The notification and the case the photograph is filed under.
+            folder: Where the photograph is filed.
 
         Returns:
             The photograph, on a computer.
@@ -135,30 +149,28 @@ class SiteScreenshotService:
         """
         if not r2_storage.is_configured():
             raise SiteScreenshotError("Le stockage des captures n’est pas configuré.")
-        notification_id, case_key = key_prefix
-        page_key: str = r2_storage.notification_problem_page_key(notification_id, case_key)
+        page_key: str = r2_storage.problem_page_key(folder.path, folder.case_key)
         page_url: str = await asyncio.to_thread(
             r2_storage.upload_bytes, page_key, page_html.encode("utf-8"), "text/html; charset=utf-8"
         )
         try:
             async with httpx.AsyncClient(timeout=self.REQUEST_TIMEOUT_SECONDS) as client:
-                return await self._capture_view(client, page_url, self.PROBLEM_VIEW, key_prefix)
+                return await self._capture_view(client, page_url, self.PROBLEM_VIEW, folder)
         finally:
             await asyncio.to_thread(r2_storage.delete, page_key)
 
     async def _capture_view(
-        self, client: httpx.AsyncClient, website_url: str, view: _ScreenView, key_prefix: tuple[int, str]
+        self, client: httpx.AsyncClient, website_url: str, view: _ScreenView, folder: ScreenshotFolder
     ) -> SiteScreenshot:
         """One view of a site, asked, cut and stored."""
         page_image: bytes = await self._full_page_image(client, website_url, view.strategy)
         visible, full = await asyncio.to_thread(self._cut, page_image, view)
-        notification_id, case_key = key_prefix
-        key: str = r2_storage.notification_screenshot_key(notification_id, case_key, view.view)
+        key: str = r2_storage.screenshot_key(folder.path, folder.case_key, view.view)
         url: str = await asyncio.to_thread(r2_storage.upload_bytes, key, visible, "image/webp")
         full_key: str | None = None
         full_url: str | None = None
         if full is not None:
-            full_key = r2_storage.notification_screenshot_key(notification_id, case_key, f"{view.view}-full")
+            full_key = r2_storage.screenshot_key(folder.path, folder.case_key, f"{view.view}-full")
             full_url = await asyncio.to_thread(r2_storage.upload_bytes, full_key, full, "image/webp")
         return SiteScreenshot(view=view.view, url=url, full_url=full_url, key=key, full_key=full_key)
 

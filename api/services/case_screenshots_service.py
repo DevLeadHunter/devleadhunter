@@ -1,0 +1,470 @@
+"""
+The photographs of a product module's case: its site on a computer and on a phone, and its problem on the page the
+module builds, all taken through PageSpeed Insights.
+
+The notification that tells of a case keeps the photographs taken for it, purged with it. The module's own page of a
+case (a site's sheet) keeps the newest ones in ``module_case_screenshots``, taken again once they are a week old.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Any, ClassVar
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from core.clock import naive_utc_now
+from core.database import SessionLocal
+from core.product_modules.contract import ProductModule
+from core.product_modules.notification_detail import NotificationProblemPhotograph, NotificationProblemView
+from core.product_modules.registry import product_module_registry
+from models.module_case_screenshots import ModuleCaseScreenshots
+from schemas.notification import NotificationScreenshotOut, NotificationScreenshotsOut
+from services.r2_storage_service import r2_storage
+from services.site_screenshot_service import (
+    ScreenshotFolder,
+    SiteScreenshot,
+    SiteScreenshotError,
+    site_screenshot_service,
+)
+
+logger = logging.getLogger(__name__)
+
+_VIEW_LABELS: dict[str, str] = {"problem": "Le problème", "desktop": "Sur ordinateur", "mobile": "Sur téléphone"}
+
+
+@dataclass(frozen=True)
+class CaseScreenshots:
+    """
+    The photographs of a case as they are stored, on a notification or on the module's page of the case.
+
+    Attributes:
+        status: ``pending``, ``ready`` or ``failed``.
+        website_url: The site photographed.
+        started_at: When the photographs were asked for.
+        items: Each photograph: its view, label, addresses and bucket keys.
+        failure: Why none could be taken, when they failed.
+        version: The version of the photographs; an older one lacks the photograph of the problem.
+    """
+
+    status: str
+    website_url: str
+    started_at: datetime | None
+    items: list[dict[str, Any]]
+    failure: str | None
+    version: int
+
+    @classmethod
+    def read(cls, stored: object) -> CaseScreenshots | None:
+        """
+        Read the photographs of a case back.
+
+        Args:
+            stored: What was stored for the case.
+
+        Returns:
+            The photographs, None when there are none or they cannot be read.
+        """
+        if not isinstance(stored, dict):
+            return None
+        entry: dict[str, Any] = {str(key): value for key, value in stored.items()}  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]
+        started_at: datetime | None = None
+        if isinstance(entry.get("started_at"), str):
+            try:
+                started_at = datetime.fromisoformat(entry["started_at"])
+            except ValueError:
+                started_at = None
+        items: object = entry.get("items")
+        return cls(
+            status=str(entry.get("status") or ""),
+            website_url=str(entry.get("website_url") or ""),
+            started_at=started_at,
+            items=[item for item in items if isinstance(item, dict)] if isinstance(items, list) else [],  # pyright: ignore[reportUnknownVariableType]
+            failure=entry.get("failure") if isinstance(entry.get("failure"), str) else None,
+            version=entry["version"] if isinstance(entry.get("version"), int) else 1,
+        )
+
+    def bucket_keys(self) -> list[str]:
+        """
+        Every bucket key of the photographs, to delete them.
+
+        Returns:
+            The keys.
+        """
+        return [
+            str(item[name]) for item in self.items for name in ("key", "full_key") if isinstance(item.get(name), str)
+        ]
+
+    def screenshots_to_show(self) -> list[NotificationScreenshotOut]:
+        """
+        The photographs as a page shows them.
+
+        Returns:
+            Each photograph that can be shown, in the stored order.
+        """
+        shown_items: list[NotificationScreenshotOut] = []
+        for item in self.items:
+            view: object = item.get("view")
+            url: object = item.get("url")
+            if view not in _VIEW_LABELS or not isinstance(url, str):
+                continue
+            label: object = item.get("label")
+            full_url: object = item.get("full_url")
+            shown_items.append(
+                NotificationScreenshotOut(
+                    view="problem" if view == "problem" else "desktop" if view == "desktop" else "mobile",
+                    label=label if isinstance(label, str) and label else _VIEW_LABELS[str(view)],
+                    url=url,
+                    full_url=full_url if isinstance(full_url, str) else None,
+                )
+            )
+        return shown_items
+
+    def problem_photograph(self) -> NotificationProblemPhotograph | None:
+        """
+        The photograph of the case's problem.
+
+        Returns:
+            The photograph, None when the photographs are not ready or hold none of the problem.
+        """
+        if self.status != "ready" or self.started_at is None:
+            return None
+        for item in self.items:
+            url: object = item.get("url")
+            full_url: object = item.get("full_url")
+            if item.get("view") == "problem" and isinstance(url, str):
+                return NotificationProblemPhotograph(
+                    url=url, full_url=full_url if isinstance(full_url, str) else None, taken_at=self.started_at
+                )
+        return None
+
+    def age(self, now: datetime) -> timedelta | None:
+        """
+        How long ago the photographs were asked for.
+
+        Args:
+            now: The current time (naive UTC).
+
+        Returns:
+            The time since, None when it is not known.
+        """
+        return now - self.started_at if self.started_at is not None else None
+
+
+class CaseScreenshotsService:
+    """Takes the photographs of a module's cases, and keeps those of the module's own pages of them."""
+
+    CAPTURE_VERSION: ClassVar[int] = 2
+    CONCURRENT_CAPTURES: ClassVar[int] = 2
+    PENDING_STALE_AFTER: ClassVar[timedelta] = timedelta(minutes=6)
+    FAILURE_RETRIED_AFTER: ClassVar[timedelta] = timedelta(hours=1)
+    PAGE_SCREENSHOTS_REFRESHED_AFTER: ClassVar[timedelta] = timedelta(days=7)
+    PAGE_SCREENSHOTS_KEPT_FOR: ClassVar[timedelta] = timedelta(days=90)
+
+    def __init__(self) -> None:
+        self._background_tasks: set[asyncio.Task[None]] = set()
+        self._capture_slots: asyncio.Semaphore | None = None
+        self._pages_being_photographed: set[tuple[int, str, str]] = set()
+
+    @classmethod
+    def pending_entry(cls, website_url: str) -> dict[str, Any]:
+        """
+        The photographs of a case to store while they are being taken.
+
+        Args:
+            website_url: The site photographed.
+
+        Returns:
+            The entry, marked as being taken now.
+        """
+        return {
+            "status": "pending",
+            "version": cls.CAPTURE_VERSION,
+            "website_url": website_url,
+            "started_at": naive_utc_now().isoformat(),
+            "items": [],
+        }
+
+    async def take(
+        self,
+        *,
+        module_key: str,
+        website_url: str,
+        problem_view: NotificationProblemView | None,
+        folder: ScreenshotFolder,
+    ) -> dict[str, Any]:
+        """
+        Photograph a case's site on a computer and on a phone, and its problem first when its module shows one.
+
+        Args:
+            module_key: The module of the case, which builds the page of its problem.
+            website_url: The site to photograph.
+            problem_view: The problem to photograph, None when the case shows none.
+            folder: Where the photographs are filed.
+
+        Returns:
+            The photographs to store: ready, or failed with the reason.
+        """
+        started_at: str = naive_utc_now().isoformat()
+        async with self._slots():
+            site_outcome, problem_screenshot = await asyncio.gather(
+                site_screenshot_service.capture(website_url, folder=folder),
+                self._take_problem(module_key, website_url, problem_view, folder),
+                return_exceptions=True,
+            )
+        items: list[dict[str, Any]] = []
+        if isinstance(problem_screenshot, SiteScreenshot) and problem_view is not None:
+            items.append(self._stored_item(problem_screenshot, problem_view.label))
+        if isinstance(site_outcome, list):
+            items.extend(self._stored_item(screenshot, None) for screenshot in site_outcome)
+        entry: dict[str, Any] = {
+            "status": "ready" if items else "failed",
+            "version": self.CAPTURE_VERSION,
+            "website_url": website_url,
+            "started_at": started_at,
+            "items": items,
+        }
+        if not items:
+            is_explained_failure: bool = isinstance(site_outcome, SiteScreenshotError)
+            entry["failure"] = str(site_outcome) if is_explained_failure else "La page n’a pas pu être photographiée."
+            if not is_explained_failure:
+                logger.warning("[CaseScreenshots] screenshots of %s failed: %r", website_url, site_outcome)
+        return entry
+
+    async def page_screenshots(
+        self,
+        db: Session,
+        *,
+        user_id: int,
+        module_key: str,
+        case_key: str,
+        website_url: str,
+        problem_view: NotificationProblemView | None,
+    ) -> NotificationScreenshotsOut:
+        """
+        The photographs a module's own page of a case shows, taken in the background when they are needed.
+
+        They are taken again when the site or its problem changed, when they are a week old, and after a failure or a
+        lost capture; a failure is not retried within the hour.
+
+        Args:
+            db: Active database session.
+            user_id: The owner of the case.
+            module_key: The module of the case.
+            case_key: The case, keyed as on its notifications.
+            website_url: The site to photograph.
+            problem_view: The problem to photograph, None when the case shows none today.
+
+        Returns:
+            The photographs, or that they are being taken, or why none could be.
+        """
+        row: ModuleCaseScreenshots | None = self._page_row(db, user_id, module_key, case_key)
+        entry: CaseScreenshots | None = CaseScreenshots.read(row.entry) if row is not None else None
+        now: datetime = naive_utc_now()
+        if row is not None:
+            row.updated_at = now
+            db.commit()
+        page_key: tuple[int, str, str] = (user_id, module_key, case_key)
+        if page_key in self._pages_being_photographed:
+            return NotificationScreenshotsOut(status="pending")
+        kept: NotificationScreenshotsOut | None = (
+            self._kept_page_screenshots(entry, website_url, problem_view, now) if entry is not None else None
+        )
+        if kept is not None:
+            return kept
+        await self._start_page_capture(user_id, module_key, case_key, website_url, problem_view)
+        return NotificationScreenshotsOut(status="pending")
+
+    def page_problem_photograph(
+        self, db: Session, *, user_id: int, module_key: str, case_key: str
+    ) -> NotificationProblemPhotograph | None:
+        """
+        The photograph of a case's problem kept for the module's own page of it.
+
+        Args:
+            db: Active database session.
+            user_id: The owner of the case.
+            module_key: The module of the case.
+            case_key: The case.
+
+        Returns:
+            The photograph, None when the page holds none.
+        """
+        row: ModuleCaseScreenshots | None = self._page_row(db, user_id, module_key, case_key)
+        entry: CaseScreenshots | None = CaseScreenshots.read(row.entry) if row is not None else None
+        return entry.problem_photograph() if entry is not None else None
+
+    def purge_unopened_pages(self) -> None:
+        """Delete the photographs of the cases whose page was not opened for 90 days, and their files (never raises)."""
+        cutoff: datetime = naive_utc_now() - self.PAGE_SCREENSHOTS_KEPT_FOR
+        try:
+            with SessionLocal() as db:
+                rows: list[ModuleCaseScreenshots] = list(
+                    db.execute(select(ModuleCaseScreenshots).where(ModuleCaseScreenshots.updated_at < cutoff))
+                    .scalars()
+                    .all()
+                )
+                bucket_keys: list[str] = [key for row in rows for key in self._bucket_keys_of(row.entry)]
+                for row in rows:
+                    db.delete(row)
+                db.commit()
+            if bucket_keys and r2_storage.is_configured():
+                r2_storage.delete_many(bucket_keys)
+        except Exception as exc:
+            logger.warning("[CaseScreenshots] purge failed: %s", exc)
+
+    def _kept_page_screenshots(
+        self,
+        entry: CaseScreenshots,
+        website_url: str,
+        problem_view: NotificationProblemView | None,
+        now: datetime,
+    ) -> NotificationScreenshotsOut | None:
+        """The photographs of a page to show as they are, None when they must be taken again."""
+        age: timedelta | None = entry.age(now)
+        is_recent_attempt: bool = age is not None and age < self.FAILURE_RETRIED_AFTER
+        if entry.website_url != website_url or entry.version < self.CAPTURE_VERSION:
+            return None
+        if entry.status == "pending":
+            is_still_running: bool = age is not None and age < self.PENDING_STALE_AFTER
+            return NotificationScreenshotsOut(status="pending") if is_still_running else None
+        if entry.status == "failed":
+            return NotificationScreenshotsOut(status="failed", failure=entry.failure) if is_recent_attempt else None
+        is_problem_photograph_up_to_date: bool = (entry.problem_photograph() is not None) == (problem_view is not None)
+        is_fresh: bool = age is not None and age < self.PAGE_SCREENSHOTS_REFRESHED_AFTER
+        if is_fresh and (is_problem_photograph_up_to_date or is_recent_attempt):
+            return NotificationScreenshotsOut(status="ready", items=entry.screenshots_to_show())
+        return None
+
+    async def _start_page_capture(
+        self,
+        user_id: int,
+        module_key: str,
+        case_key: str,
+        website_url: str,
+        problem_view: NotificationProblemView | None,
+    ) -> None:
+        """Mark a page's photographs as being taken and take them in the background."""
+        page_key: tuple[int, str, str] = (user_id, module_key, case_key)
+        self._pages_being_photographed.add(page_key)
+        try:
+            previous_keys: list[str] = await asyncio.to_thread(
+                self._store_page_entry, user_id, module_key, case_key, self.pending_entry(website_url)
+            )
+        except Exception:
+            self._pages_being_photographed.discard(page_key)
+            raise
+        task: asyncio.Task[None] = asyncio.get_running_loop().create_task(
+            self._take_for_page(user_id, module_key, case_key, website_url, problem_view, previous_keys)
+        )
+        self._background_tasks.add(task)
+        task.add_done_callback(self._background_tasks.discard)
+
+    async def _take_for_page(
+        self,
+        user_id: int,
+        module_key: str,
+        case_key: str,
+        website_url: str,
+        problem_view: NotificationProblemView | None,
+        previous_keys: list[str],
+    ) -> None:
+        """Take a page's photographs, keep them, then delete the files of the photographs they replace."""
+        try:
+            folder: ScreenshotFolder = ScreenshotFolder(
+                path=r2_storage.case_screenshots_folder(module_key, user_id), case_key=case_key
+            )
+            entry: dict[str, Any] = await self.take(
+                module_key=module_key, website_url=website_url, problem_view=problem_view, folder=folder
+            )
+            await asyncio.to_thread(self._store_page_entry, user_id, module_key, case_key, entry)
+            if previous_keys:
+                await asyncio.to_thread(r2_storage.delete_many, previous_keys)
+        except Exception:
+            logger.warning(
+                "[CaseScreenshots] the page of %s %s was not photographed", module_key, case_key, exc_info=True
+            )
+        finally:
+            self._pages_being_photographed.discard((user_id, module_key, case_key))
+
+    def _store_page_entry(self, user_id: int, module_key: str, case_key: str, entry: dict[str, Any]) -> list[str]:
+        """
+        Keep a page's photographs (own session).
+
+        Returns:
+            The bucket keys of the photographs this entry replaces.
+        """
+        with SessionLocal() as db:
+            row: ModuleCaseScreenshots | None = self._page_row(db, user_id, module_key, case_key)
+            replaced_keys: list[str] = self._bucket_keys_of(row.entry) if row is not None else []
+            if row is None:
+                row = ModuleCaseScreenshots(user_id=user_id, module_key=module_key, case_key=case_key, entry=entry)
+                db.add(row)
+            else:
+                row.entry = entry
+            row.updated_at = naive_utc_now()
+            db.commit()
+        kept_keys: set[str] = set(self._bucket_keys_of(entry))
+        return [key for key in replaced_keys if key not in kept_keys]
+
+    @staticmethod
+    def _bucket_keys_of(stored: object) -> list[str]:
+        """The bucket keys of stored photographs, none when they cannot be read."""
+        entry: CaseScreenshots | None = CaseScreenshots.read(stored)
+        return entry.bucket_keys() if entry is not None else []
+
+    @staticmethod
+    def _page_row(db: Session, user_id: int, module_key: str, case_key: str) -> ModuleCaseScreenshots | None:
+        """The stored photographs of a page, None when none were ever asked for."""
+        return db.execute(
+            select(ModuleCaseScreenshots).where(
+                ModuleCaseScreenshots.user_id == user_id,
+                ModuleCaseScreenshots.module_key == module_key,
+                ModuleCaseScreenshots.case_key == case_key,
+            )
+        ).scalar_one_or_none()
+
+    async def _take_problem(
+        self,
+        module_key: str,
+        website_url: str,
+        problem_view: NotificationProblemView | None,
+        folder: ScreenshotFolder,
+    ) -> SiteScreenshot | None:
+        """The photograph of a case's problem, on the page its module builds; None when there is none to take."""
+        module: ProductModule | None = product_module_registry.get(module_key)
+        if problem_view is None or module is None:
+            return None
+        try:
+            page_html: str | None = await module.notification_problem_page(website_url, problem_view)
+            if not page_html:
+                return None
+            return await site_screenshot_service.capture_page(page_html, folder=folder)
+        except Exception:
+            logger.warning("[CaseScreenshots] the problem of %s could not be photographed", website_url, exc_info=True)
+            return None
+
+    @staticmethod
+    def _stored_item(screenshot: SiteScreenshot, label: str | None) -> dict[str, Any]:
+        """A photograph as the photographs of a case keep it."""
+        return {
+            "view": screenshot.view,
+            "label": label,
+            "url": screenshot.url,
+            "full_url": screenshot.full_url,
+            "key": screenshot.key,
+            "full_key": screenshot.full_key,
+        }
+
+    def _slots(self) -> asyncio.Semaphore:
+        """The captures allowed at the same time, made on the running loop."""
+        if self._capture_slots is None:
+            self._capture_slots = asyncio.Semaphore(self.CONCURRENT_CAPTURES)
+        return self._capture_slots
+
+
+case_screenshots_service = CaseScreenshotsService()

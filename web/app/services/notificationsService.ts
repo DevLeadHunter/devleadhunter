@@ -3,6 +3,13 @@
  * @module services/notificationsService
  */
 import type { ApiServerSentEvent } from './api'
+import type {
+  EmailDraftChanges,
+  EmailDraftListeners,
+  EmailDraftProgress,
+  EmailDraftRecipient,
+  EmailDraftSource,
+} from '~/types/EmailDraft'
 import { ApiClient } from './api'
 
 /** Public VAPID key and whether push is configured server-side. */
@@ -128,25 +135,8 @@ export type NotificationEmailDraft = {
   signature_name: string | null
 }
 
-export type NotificationEmailDraftRecipient = {
-  recipient_email: string
-  recipient_name: string
-  signature_name: string | null
-}
-
-export type NotificationEmailDraftProgress = {
-  subject: string
-  body: string
-}
-
 export type NotificationEmailDraftFailure = {
   detail: string
-}
-
-export type NotificationEmailDraftListeners = {
-  onRecipient: (recipient: NotificationEmailDraftRecipient) => void
-  onProgress: (progress: NotificationEmailDraftProgress) => void
-  onDraft: (draft: NotificationEmailDraft) => void
 }
 
 export type NotificationEmailSendTime = {
@@ -250,7 +240,7 @@ export class NotificationsService {
     id: number,
     caseKey: string,
     shouldRewrite: boolean,
-    listeners: NotificationEmailDraftListeners,
+    listeners: EmailDraftListeners,
     signal: AbortSignal,
   ): Promise<void> {
     const rewriteQuery: string = shouldRewrite ? '?rewrite=true' : ''
@@ -260,10 +250,10 @@ export class NotificationsService {
       {},
       (event: ApiServerSentEvent): void => {
         if (event.name === 'recipient') {
-          const recipient: NotificationEmailDraftRecipient = JSON.parse(event.data)
+          const recipient: EmailDraftRecipient = JSON.parse(event.data)
           listeners.onRecipient(recipient)
         } else if (event.name === 'progress') {
-          const progress: NotificationEmailDraftProgress = JSON.parse(event.data)
+          const progress: EmailDraftProgress = JSON.parse(event.data)
           listeners.onProgress(progress)
         } else if (event.name === 'draft') {
           const draft: NotificationEmailDraft = JSON.parse(event.data)
@@ -318,6 +308,29 @@ export class NotificationsService {
       `/api/v1/notifications/${id}/cases/${encodeURIComponent(caseKey)}/email`,
       email,
     )
+  }
+
+  /**
+   * Where the email of a case is written, kept and sent, for the views that follow it.
+   *
+   * @param id - The notification id.
+   * @param caseKey - The case.
+   * @returns The case's email source.
+   */
+  static caseEmailSource(id: number, caseKey: string): EmailDraftSource {
+    return {
+      followDraft: (shouldRewrite: boolean, listeners: EmailDraftListeners, signal: AbortSignal): Promise<void> =>
+        NotificationsService.followCaseEmailDraft(id, caseKey, shouldRewrite, listeners, signal),
+      saveDraft: (email: EmailDraftChanges): Promise<void> =>
+        NotificationsService.saveCaseEmailDraft(id, caseKey, email),
+      send: async (email: EmailDraftChanges, sendAt: string | null): Promise<string> => {
+        const sent: NotificationEmailSent = await NotificationsService.sendCaseEmail(id, caseKey, {
+          ...email,
+          send_at: sendAt,
+        })
+        return sent.sent_label
+      },
+    }
   }
 
   /**

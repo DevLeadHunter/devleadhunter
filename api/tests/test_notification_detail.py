@@ -63,7 +63,12 @@ from services.prospect_email_writer import (
 )
 from services.r2_storage_service import r2_storage
 from services.scheduled_email_service import KIND_CONVERSATION_REPLY, KIND_NOTIFICATION_EMAIL, scheduled_email_service
-from services.site_screenshot_service import SiteScreenshot, SiteScreenshotError, SiteScreenshotService
+from services.site_screenshot_service import (
+    ScreenshotFolder,
+    SiteScreenshot,
+    SiteScreenshotError,
+    SiteScreenshotService,
+)
 
 _CASE_KEY: str = "site-7"
 _WEBSITE: str = "https://www.entreprise.test/"
@@ -181,10 +186,10 @@ def screenshots_taken(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     photographed: list[str] = []
 
     async def capture(
-        _self: SiteScreenshotService, website_url: str, *, key_prefix: tuple[int, str]
+        _self: SiteScreenshotService, website_url: str, *, folder: ScreenshotFolder
     ) -> list[SiteScreenshot]:
         photographed.append(website_url)
-        notification_id, case_key = key_prefix
+        notification_id, case_key = folder.path.rsplit("/", 1)[-1], folder.case_key
         return [
             SiteScreenshot(
                 view="desktop",
@@ -211,11 +216,9 @@ def problem_pages_photographed(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """Photographs of a problem's page that always succeed; returns the pages photographed."""
     photographed: list[str] = []
 
-    async def capture_page(
-        _self: SiteScreenshotService, page_html: str, *, key_prefix: tuple[int, str]
-    ) -> SiteScreenshot:
+    async def capture_page(_self: SiteScreenshotService, page_html: str, *, folder: ScreenshotFolder) -> SiteScreenshot:
         photographed.append(page_html)
-        notification_id, case_key = key_prefix
+        notification_id, case_key = folder.path.rsplit("/", 1)[-1], folder.case_key
         return SiteScreenshot(
             view="problem",
             url=f"https://bucket.example/{notification_id}/{case_key}-problem.webp",
@@ -354,7 +357,7 @@ class TestTheNotificationPage:
         assert fake_module.problem_pages_built == [(_WEBSITE, problem_view)]
         assert problem_pages_photographed == ["<html><body><section>Liens cachés</section></body></html>"]
 
-    def test_photographs_taken_before_the_problem_could_be_shown_are_taken_again(
+    def test_photographs_taken_before_the_problem_could_be_shown_are_taken_again_and_their_files_deleted(
         self,
         db: Session,
         owner: User,
@@ -362,7 +365,10 @@ class TestTheNotificationPage:
         fake_module: _FakeModule,
         screenshots_taken: list[str],
         problem_pages_photographed: list[str],
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
+        deleted: list[str] = []
+        monkeypatch.setattr(r2_storage, "delete_many", deleted.extend)
         fake_module.case = _case(problem_view=NotificationProblemView(label="Ce qui est caché"))
         old_entry: dict[str, Any] = {
             "status": "ready",
@@ -379,6 +385,7 @@ class TestTheNotificationPage:
         assert first["cases"][0]["screenshots"]["status"] == "pending"
         assert second["cases"][0]["screenshots"]["items"][0]["view"] == "problem"
         assert (screenshots_taken, len(problem_pages_photographed)) == ([_WEBSITE], 1)
+        assert deleted == ["images/old.webp"]
 
     def test_what_the_module_worked_out_for_an_old_notification_is_kept(
         self, db: Session, owner: User, service: NotificationDetailService, fake_module: _FakeModule
@@ -405,7 +412,7 @@ class TestTheNotificationPage:
         attempts: list[str] = []
 
         async def refuse(
-            _self: SiteScreenshotService, website_url: str, *, key_prefix: tuple[int, str]
+            _self: SiteScreenshotService, website_url: str, *, folder: ScreenshotFolder
         ) -> list[SiteScreenshot]:
             attempts.append(website_url)
             raise SiteScreenshotError("Le site ne répond pas.")
@@ -1122,7 +1129,9 @@ class TestTheScreenshots:
 
         async def photograph() -> SiteScreenshot | None:
             try:
-                return await SiteScreenshotService().capture_page("<p>é</p>", key_prefix=(12, _CASE_KEY))
+                return await SiteScreenshotService().capture_page(
+                    "<p>é</p>", folder=ScreenshotFolder(path="images/notifications/12", case_key=_CASE_KEY)
+                )
             except SiteScreenshotError:
                 return None
 

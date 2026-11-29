@@ -1,6 +1,8 @@
 import type { ComponentPublicInstance, ComputedRef, MaybeRefOrGetter, Ref, StyleValue } from 'vue'
+import type { NotificationEmailSendTime } from '~/services/notificationsService'
 import type { LoginCredentials, SignupPayload, User } from '~/types'
 import type { AtelierSheetSize, AtelierTool } from '~/types/AtelierToolSheet'
+import type { EmailDraftSource } from '~/types/EmailDraft'
 import type { ProspectSearchCandidate } from '~/types/ProspectSearch'
 import type { UiMobileTabBarNavigation } from '~/types/UiMobileTabBar'
 import type { UiSidebarCounter, UiSidebarCounterKey, UiSidebarGroup, UiSidebarLink } from '~/types/UiSidebar'
@@ -185,6 +187,29 @@ export type UseAtelierToolSheetReturn<TKey extends string> = {
   endSheetDrag: (event: PointerEvent) => void
   cancelSheetDrag: () => void
   toggleSheetSize: () => void
+}
+
+export type UseEmailDraftReturn = {
+  recipientLabel: ComputedRef<string>
+  subject: Ref<string>
+  body: Ref<string>
+  isWrittenByModel: Ref<boolean>
+  signatureName: Ref<string | null>
+  isDrafting: Ref<boolean>
+  hasWritingStarted: Ref<boolean>
+  isSending: Ref<boolean>
+  isSchedulingEmail: Ref<boolean>
+  isCheckingSendTime: Ref<boolean>
+  sendTimeProposal: Ref<NotificationEmailSendTime | null>
+  draftFailureMessage: Ref<string>
+  sendFailureMessage: Ref<string>
+  canSend: ComputedRef<boolean>
+  followEmail: (source: EmailDraftSource) => Promise<void>
+  rewriteEmail: () => Promise<void>
+  saveChangesAndStopFollowing: () => void
+  sendOrProposeLater: () => Promise<string | null>
+  send: (sendAt: string | null) => Promise<string | null>
+  dismissSendTimeProposal: () => void
 }
 
 export type UseModuleNavigationReturn = {

@@ -6,11 +6,6 @@ export type UiNotificationEmailDrawerProps = {
   caseTitle: string
 }
 
-export type UiNotificationEmailDrawerCase = {
-  notificationId: number
-  caseKey: string
-}
-
 export type UiNotificationEmailDrawerEmits = {
   close: []
   back: []

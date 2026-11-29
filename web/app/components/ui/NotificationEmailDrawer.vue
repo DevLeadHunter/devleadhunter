@@ -25,7 +25,7 @@
               title="Réécrire le mail"
               aria-label="Réécrire le mail"
               :disabled="isDrafting || isSending"
-              @click="showDraft(true)"
+              @click="rewriteEmail"
             >
               <UIcon name="i-lucide-rotate-ccw" class="h-4 w-4" />
             </button>
@@ -40,7 +40,7 @@
           v-else
           id="notification-email-form"
           class="flex flex-1 flex-col gap-5 overflow-y-auto px-5 py-5"
-          @submit.prevent="sendOrProposeLater"
+          @submit.prevent="sendOrProposeAndTell"
         >
           <div class="flex flex-col gap-1.5">
             <span class="app-label">À</span>
@@ -121,7 +121,7 @@
                 type="button"
                 class="app-btn-secondary h-11 w-full sm:h-9 sm:flex-1"
                 :disabled="isSending"
-                @click="send(null)"
+                @click="sendAndTell(null)"
               >
                 <UIcon
                   v-if="isSending && !isSchedulingEmail"
@@ -134,7 +134,7 @@
                 type="button"
                 class="app-btn-success h-11 w-full sm:h-9 sm:flex-1"
                 :disabled="isSending"
-                @click="send(sendTimeProposal.suggested_send_at)"
+                @click="sendAndTell(sendTimeProposal.suggested_send_at)"
               >
                 <UIcon
                   :name="isSending && isSchedulingEmail ? 'i-lucide-loader-circle' : 'i-lucide-calendar-clock'"
@@ -171,22 +171,11 @@
 </template>
 
 <script lang="ts" setup>
-import type { ComputedRef, EmitFn, PropType, Ref } from 'vue'
-import type {
-  NotificationEmailDraft,
-  NotificationEmailDraftProgress,
-  NotificationEmailDraftRecipient,
-  NotificationEmailSendTime,
-  NotificationEmailSent,
-  NotificationEmailToSend,
-} from '~/services/notificationsService'
-import type { UseToastReturn } from '~/types/Composables'
-import type {
-  UiNotificationEmailDrawerCase,
-  UiNotificationEmailDrawerEmits,
-  UiNotificationEmailDrawerProps,
-} from '~/types/UiNotificationEmailDrawer'
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import type { EmitFn, PropType, Ref } from 'vue'
+import type { UseEmailDraftReturn, UseToastReturn } from '~/types/Composables'
+import type { UiNotificationEmailDrawerEmits, UiNotificationEmailDrawerProps } from '~/types/UiNotificationEmailDrawer'
+import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { useEmailDraft } from '~/composables/useEmailDraft'
 import { useToast } from '~/composables/useToast'
 import { NotificationsService } from '~/services/notificationsService'
 
@@ -216,114 +205,30 @@ const props: UiNotificationEmailDrawerProps = defineProps({
 const emit: EmitFn<UiNotificationEmailDrawerEmits> = defineEmits<UiNotificationEmailDrawerEmits>()
 
 const toast: UseToastReturn = useToast()
+const {
+  recipientLabel,
+  subject,
+  body,
+  isWrittenByModel,
+  signatureName,
+  isDrafting,
+  hasWritingStarted,
+  isSending,
+  isSchedulingEmail,
+  isCheckingSendTime,
+  sendTimeProposal,
+  draftFailureMessage,
+  sendFailureMessage,
+  canSend,
+  followEmail,
+  rewriteEmail,
+  saveChangesAndStopFollowing,
+  sendOrProposeLater,
+  send,
+  dismissSendTimeProposal,
+}: UseEmailDraftReturn = useEmailDraft(scrollMessageToEnd)
 
 const bodyField: Ref<HTMLTextAreaElement | null> = ref(null)
-const recipientEmail: Ref<string> = ref('')
-const recipientName: Ref<string> = ref('')
-const subject: Ref<string> = ref('')
-const body: Ref<string> = ref('')
-const isWrittenByModel: Ref<boolean> = ref(true)
-const signatureName: Ref<string | null> = ref(null)
-const savedSubject: Ref<string> = ref('')
-const savedBody: Ref<string> = ref('')
-const isDrafting: Ref<boolean> = ref(false)
-const hasWritingStarted: Ref<boolean> = ref(false)
-const isSending: Ref<boolean> = ref(false)
-const isSchedulingEmail: Ref<boolean> = ref(false)
-const isCheckingSendTime: Ref<boolean> = ref(false)
-const sendTimeProposal: Ref<NotificationEmailSendTime | null> = ref(null)
-const hasDismissedSendTimeProposal: Ref<boolean> = ref(false)
-const draftFailureMessage: Ref<string> = ref('')
-const sendFailureMessage: Ref<string> = ref('')
-
-let draftFollowingController: AbortController | null = null
-let shownDraftCase: UiNotificationEmailDrawerCase | null = null
-let pendingChangesSave: Promise<void> = Promise.resolve()
-
-const recipientLabel: ComputedRef<string> = computed((): string =>
-  recipientName.value && recipientName.value !== recipientEmail.value
-    ? `${recipientName.value} · ${recipientEmail.value}`
-    : recipientEmail.value,
-)
-
-const canSend: ComputedRef<boolean> = computed(
-  (): boolean =>
-    !isDrafting.value &&
-    !isSending.value &&
-    !isCheckingSendTime.value &&
-    subject.value.trim().length > 0 &&
-    body.value.trim().length > 0,
-)
-
-const hasUnsavedChanges: ComputedRef<boolean> = computed(
-  (): boolean => subject.value !== savedSubject.value || body.value !== savedBody.value,
-)
-
-/**
- * Show the email of the case as the AI writes it: the one already written comes at once; on demand, a new one.
- * @param shouldRewrite - True to have the AI write it again, the shown one replaced as the new one grows.
- * @returns A promise resolved once the draft is shown, or its failure is.
- */
-async function showDraft(shouldRewrite: boolean): Promise<void> {
-  if (props.notificationId === null) {
-    return
-  }
-
-  const draftCase: UiNotificationEmailDrawerCase = { notificationId: props.notificationId, caseKey: props.caseKey }
-  draftFollowingController?.abort()
-  const following: AbortController = new AbortController()
-  draftFollowingController = following
-  shownDraftCase = null
-  isDrafting.value = true
-  hasWritingStarted.value = false
-  draftFailureMessage.value = ''
-  sendFailureMessage.value = ''
-  sendTimeProposal.value = null
-  hasDismissedSendTimeProposal.value = false
-
-  try {
-    await pendingChangesSave
-    await NotificationsService.followCaseEmailDraft(
-      draftCase.notificationId,
-      draftCase.caseKey,
-      shouldRewrite,
-      {
-        onRecipient: (recipient: NotificationEmailDraftRecipient): void => {
-          recipientEmail.value = recipient.recipient_email
-          recipientName.value = recipient.recipient_name
-          signatureName.value = recipient.signature_name
-        },
-        onProgress: (progress: NotificationEmailDraftProgress): void => {
-          hasWritingStarted.value = true
-          subject.value = progress.subject
-          body.value = progress.body
-          scrollMessageToEnd()
-        },
-        onDraft: (draft: NotificationEmailDraft): void => {
-          subject.value = draft.subject
-          body.value = draft.body
-          savedSubject.value = draft.subject
-          savedBody.value = draft.body
-          isWrittenByModel.value = draft.is_written_by_model
-          signatureName.value = draft.signature_name
-          shownDraftCase = draftCase
-        },
-      },
-      following.signal,
-    )
-  } catch (error: unknown) {
-    if (following.signal.aborted) {
-      return
-    }
-
-    draftFailureMessage.value = error instanceof Error ? error.message : "Le mail n'a pas pu être rédigé."
-  } finally {
-    if (draftFollowingController === following) {
-      isDrafting.value = false
-      draftFollowingController = null
-    }
-  }
-}
 
 /**
  * Keep the end of the message in sight while the AI writes it.
@@ -338,114 +243,49 @@ function scrollMessageToEnd(): void {
 }
 
 /**
- * Close the proposal of a later time: the next « Envoyer le mail » sends the email now.
+ * Tell the page an email left or was planned, with what the API said of it.
+ * @param sentLabel - What left, or when it will; null when nothing left.
+ * @returns {void}
  */
-function dismissSendTimeProposal(): void {
-  sendTimeProposal.value = null
-  hasDismissedSendTimeProposal.value = true
+function tellSent(sentLabel: string | null): void {
+  if (sentLabel === null) {
+    return
+  }
+  toast.success(sentLabel)
+  emit('sent', sentLabel)
 }
 
 /**
- * Send the email now when it is a good time or the proposal was closed, else propose the next morning first.
- * @returns A promise resolved once the email left, or the proposal is shown.
+ * Send the email now when it is a good time, else propose the next morning first.
+ * @returns A promise resolved once the email left, or the proposal or the failure is shown.
  */
-async function sendOrProposeLater(): Promise<void> {
-  if (!canSend.value) {
-    return
-  }
-  if (hasDismissedSendTimeProposal.value) {
-    await send(null)
-    return
-  }
-
-  isCheckingSendTime.value = true
-  sendFailureMessage.value = ''
-  const sendTime: NotificationEmailSendTime | null = await NotificationsService.getEmailSendTime().catch(
-    (): null => null,
-  )
-  isCheckingSendTime.value = false
-
-  if (sendTime?.suggested_send_at) {
-    sendTimeProposal.value = sendTime
-    return
-  }
-
-  await send(null)
+async function sendOrProposeAndTell(): Promise<void> {
+  tellSent(await sendOrProposeLater())
 }
 
 /**
- * Send the email as it stands in the fields, now or at the accepted time, then tell the page.
+ * Send the email now or at the accepted time.
  * @param sendAt - When to send it (the time the API proposed), null to send it now.
  * @returns A promise resolved once the email left or was planned, or its failure is shown.
  */
-async function send(sendAt: string | null): Promise<void> {
-  if (props.notificationId === null || isSending.value) {
-    return
-  }
-
-  isSending.value = true
-  isSchedulingEmail.value = sendAt !== null
-  sendFailureMessage.value = ''
-  try {
-    const sent: NotificationEmailSent = await NotificationsService.sendCaseEmail(props.notificationId, props.caseKey, {
-      subject: subject.value.trim(),
-      body: body.value.trim(),
-      send_at: sendAt,
-    })
-    sendTimeProposal.value = null
-    shownDraftCase = null
-    toast.success(sent.sent_label)
-    emit('sent', sent.sent_label)
-  } catch (error: unknown) {
-    sendFailureMessage.value = error instanceof Error ? error.message : "Le mail n'est pas parti."
-  } finally {
-    isSending.value = false
-    isSchedulingEmail.value = false
-  }
-}
-
-/**
- * Save the changes made to the shown email on its notification, so reopening it shows them.
- * @returns {void}
- */
-function saveChanges(): void {
-  const draftCase: UiNotificationEmailDrawerCase | null = shownDraftCase
-  const email: NotificationEmailToSend = { subject: subject.value.trim(), body: body.value.trim() }
-  const isEmailComplete: boolean = email.subject.length > 0 && email.body.length > 0
-
-  if (draftCase === null || isSending.value || !hasUnsavedChanges.value || !isEmailComplete) {
-    return
-  }
-
-  savedSubject.value = subject.value
-  savedBody.value = body.value
-  pendingChangesSave = NotificationsService.saveCaseEmailDraft(
-    draftCase.notificationId,
-    draftCase.caseKey,
-    email,
-  ).catch((error: unknown): void => {
-    toast.error(error instanceof Error ? error.message : "Vos modifications du mail n'ont pas été gardées.")
-  })
+async function sendAndTell(sendAt: string | null): Promise<void> {
+  tellSent(await send(sendAt))
 }
 
 watch(
   (): [boolean, number | null, string] => [props.open, props.notificationId, props.caseKey],
-  ([isOpen]: [boolean, number | null, string]): void => {
-    saveChanges()
-    draftFollowingController?.abort()
-    if (!isOpen) return
-    recipientEmail.value = ''
-    recipientName.value = ''
-    subject.value = ''
-    body.value = ''
-    showDraft(false)
+  ([isOpen, notificationId, caseKey]: [boolean, number | null, string]): void => {
+    saveChangesAndStopFollowing()
+    if (!isOpen || notificationId === null) {
+      return
+    }
+    followEmail(NotificationsService.caseEmailSource(notificationId, caseKey))
   },
   { immediate: true },
 )
 
 onBeforeUnmount((): void => {
-  saveChanges()
-  draftFollowingController?.abort()
+  saveChangesAndStopFollowing()
 })
 </script>
 
