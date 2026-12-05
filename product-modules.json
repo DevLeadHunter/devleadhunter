@@ -18,7 +18,7 @@
     {
       "key": "site-care",
       "repository": "DevLeadHunter/devleadhunter-module-site-care",
-      "ref": "v1.14.1",
+      "ref": "v1.14.2",
       "python_distribution": "devleadhunter-site-care",
       "layers": ["web", "demo-host"]
     },
