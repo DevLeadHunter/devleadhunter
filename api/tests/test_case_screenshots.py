@@ -150,15 +150,15 @@ class TestThePhotographsOfACasePage:
         first: dict[str, Any] = _page(service, db, owner, _PROBLEM)
         second: dict[str, Any] = _page(service, db, owner, _PROBLEM)
 
-        assert first == {"status": "pending", "items": [], "failure": None}
-        assert second["status"] == "ready"
+        assert first == {"status": "pending", "items": [], "failure": None, "taken_at": None}
+        assert (second["status"], second["taken_at"] is not None) == ("ready", True)
         assert [(item["view"], item["label"]) for item in second["items"]] == [
             ("problem", "Ce qui est caché dans la page d’accueil"),
             ("desktop", "Sur ordinateur"),
         ]
         assert folders_photographed == [f"images/cases/{_MODULE_KEY}/{owner.id}"]
 
-    def test_they_are_taken_again_once_a_week_old_and_the_old_files_are_deleted(
+    def test_they_are_kept_as_long_as_the_site_and_its_problem_stay_the_same(
         self,
         service: CaseScreenshotsService,
         db: Session,
@@ -167,14 +167,58 @@ class TestThePhotographsOfACasePage:
         deleted_files: list[str],
     ) -> None:
         _page(service, db, owner)
-        _age_the_photographs(db, timedelta(days=6))
-        six_days_old: dict[str, Any] = _page(service, db, owner)
-        _age_the_photographs(db, timedelta(days=8))
-        eight_days_old: dict[str, Any] = _page(service, db, owner)
+        _age_the_photographs(db, timedelta(days=40))
+        forty_days_old: dict[str, Any] = _page(service, db, owner)
 
-        assert (six_days_old["status"], eight_days_old["status"]) == ("ready", "pending")
-        assert len(folders_photographed) == 2
-        assert deleted_files == [f"images/cases/{_MODULE_KEY}/{owner.id}/1/{_CASE_KEY}-desktop.webp"]
+        assert forty_days_old["status"] == "ready"
+        assert (len(folders_photographed), deleted_files) == (1, [])
+
+    def test_the_photograph_of_the_problem_is_taken_on_the_spot_for_what_must_not_leave_without_it(
+        self, service: CaseScreenshotsService, db: Session, owner: User, folders_photographed: list[str]
+    ) -> None:
+        async def photograph_twice() -> list[NotificationProblemPhotograph | None]:
+            return [
+                await service.problem_photograph_now(
+                    db,
+                    user_id=owner.id,
+                    module_key=_MODULE_KEY,
+                    case_key=_CASE_KEY,
+                    website_url=_WEBSITE,
+                    problem_view=_PROBLEM,
+                    patience=timedelta(seconds=5),
+                )
+                for _ in range(2)
+            ]
+
+        first, second = asyncio.run(photograph_twice())
+
+        assert first is not None and first.url.endswith(f"{_CASE_KEY}-problem.webp")
+        assert second == first
+        assert len(folders_photographed) == 1
+
+    def test_a_problem_that_cannot_be_photographed_gives_no_photograph(
+        self, service: CaseScreenshotsService, db: Session, owner: User, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        async def refuse(
+            _self: SiteScreenshotService, website_url: str, *, folder: ScreenshotFolder
+        ) -> list[SiteScreenshot]:
+            raise SiteScreenshotError("Le site ne répond pas.")
+
+        monkeypatch.setattr(SiteScreenshotService, "capture", refuse)
+
+        photograph: NotificationProblemPhotograph | None = asyncio.run(
+            service.problem_photograph_now(
+                db,
+                user_id=owner.id,
+                module_key=_MODULE_KEY,
+                case_key=_CASE_KEY,
+                website_url=_WEBSITE,
+                problem_view=_PROBLEM,
+                patience=timedelta(seconds=5),
+            )
+        )
+
+        assert photograph is None
 
     def test_a_problem_that_appeared_is_photographed_but_not_twice_within_the_hour(
         self, service: CaseScreenshotsService, db: Session, owner: User, folders_photographed: list[str]
@@ -206,7 +250,7 @@ class TestThePhotographsOfACasePage:
         _age_the_photographs(db, timedelta(hours=2))
         tried_again: dict[str, Any] = _page(service, db, owner)
 
-        assert failed == {"status": "failed", "items": [], "failure": "Le site ne répond pas."}
+        assert failed == {"status": "failed", "items": [], "failure": "Le site ne répond pas.", "taken_at": None}
         assert tried_again["status"] == "pending"
         assert attempts == [_WEBSITE, _WEBSITE]
 

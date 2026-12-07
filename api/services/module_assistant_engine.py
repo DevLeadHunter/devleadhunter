@@ -20,7 +20,14 @@ import anthropic
 from sqlalchemy.orm import Session
 
 from core.config import settings
-from schemas.module_assistant import AssistantChart, AssistantEmailReview, AssistantHighlight, AssistantPastExchange
+from schemas.module_assistant import (
+    AssistantAction,
+    AssistantChart,
+    AssistantEmailReview,
+    AssistantHighlight,
+    AssistantPastExchange,
+    AssistantRow,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -112,6 +119,9 @@ class AssistantToolResult:
         facts: What the model reads to write its answer.
         sentence: The same result in one sentence, written without the model.
         cards: The module's records to draw, as the module's own card schema.
+        rows: The first records found, as lines every module's page draws the same way.
+        rest_label: What stands under the lines for the records not shown, None when all are.
+        action: What the result offers to do next on a page of the module, None when it offers nothing.
         chart: A chart to draw, None when the result has none.
         highlight: One thing to look at first, None when there is none.
         email_review: Emails prepared for the owner to read again before they leave, None when the tool wrote none.
@@ -122,6 +132,9 @@ class AssistantToolResult:
     facts: dict[str, object]
     sentence: str
     cards: Sequence[object] = ()
+    rows: Sequence[AssistantRow] = ()
+    rest_label: str | None = None
+    action: AssistantAction | None = None
     chart: AssistantChart | None = None
     highlight: AssistantHighlight | None = None
     email_review: AssistantEmailReview | None = None
@@ -154,6 +167,9 @@ class AssistantOutcome:
     Attributes:
         text: The answer in words.
         cards: The records to draw, those of the last tool that found some.
+        rows: The lines of the last tool that gave some.
+        rest_label: What stands under those lines for the records not shown.
+        action: What the last tool that gave lines offers to do next.
         chart: The chart of the last tool that drew one.
         highlight: The highlight of the last tool that gave one.
         email_review: The emails the last tool that prepared some wrote, to read again before they leave.
@@ -164,6 +180,9 @@ class AssistantOutcome:
 
     text: str
     cards: Sequence[object] = ()
+    rows: Sequence[AssistantRow] = ()
+    rest_label: str | None = None
+    action: AssistantAction | None = None
     chart: AssistantChart | None = None
     highlight: AssistantHighlight | None = None
     email_review: AssistantEmailReview | None = None
@@ -212,16 +231,16 @@ class ModuleAssistantEngine:
         "- Appelle les outils qu’il faut, plusieurs si la question croise ou compare des choses, puis réponds.\n"
         "- Une question de suite (« et à Nantes ? », « les plus chères ? », « parle-moi de la première ») reprend "
         "les filtres et les fiches de l’échange précédent, rappelés sous « Données lues » dans la conversation.\n"
-        "- Sous ta réponse, la page affiche d’elle-même les fiches, le graphique ou l’encadré rendus par ton "
-        "dernier outil. Ne recopie donc pas la liste : dis ce qu’il faut en retenir, ce qui ressort, ce qui "
+        "- Sous ta réponse, la page affiche d’elle-même les fiches ou les lignes, le graphique ou l’encadré rendus "
+        "par ton dernier outil. Ne recopie donc pas la liste : dis ce qu’il faut en retenir, ce qui ressort, ce qui "
         "mérite son attention, et réponds précisément à ce qu’il a demandé.\n"
         "- Écris en français simple, au vouvoiement, en deux ou trois phrases courtes, soixante mots au plus : il "
         "lit sur son téléphone, entre deux tâches. Pas de titre, pas de liste à puces, pas de gras. Donne les "
         "chiffres tels que les outils les donnent.\n"
         "- Les « id » des résultats servent à tes appels d’outils : ne les écris jamais dans ta réponse. Quand ta "
         "réponse porte sur des fiches précises, rappelle l’outil qui les affiche pour qu’il les ait sous les yeux.\n"
-        "- Tu n’envoies et ne modifies rien toi-même. Quand un de tes outils prépare des mails, la page les lui "
-        "montre un par un pour qu’il les valide avant tout envoi : dis-le en une phrase, sans recopier les mails. "
+        "- Tu n’envoies et ne modifies rien toi-même. Quand un de tes outils prépare des mails, la page lui "
+        "propose de les relire un par un avant tout envoi : dis-le en une phrase, sans recopier les mails. "
         "Sans un tel outil, pour agir, il ouvre la fiche que la page affiche ; ne propose pas d’écrire à sa place.\n"
         "- Si ses données ne permettent pas de répondre, dis-le franchement et propose ce que tu peux regarder à "
         "la place.\n\n"
@@ -493,9 +512,15 @@ class ModuleAssistantEngine:
         email_review: AssistantEmailReview | None = next(
             (result.email_review for result in reversed(results) if result.email_review is not None), None
         )
+        last_result_with_rows: AssistantToolResult | None = next(
+            (result for result in reversed(results) if result.rows), None
+        )
         return AssistantOutcome(
             text=text,
             cards=[] if email_review is not None else self._cards_to_draw(results),
+            rows=last_result_with_rows.rows if last_result_with_rows is not None else (),
+            rest_label=last_result_with_rows.rest_label if last_result_with_rows is not None else None,
+            action=last_result_with_rows.action if last_result_with_rows is not None else None,
             chart=next((result.chart for result in reversed(results) if result.chart is not None), None),
             highlight=next((result.highlight for result in reversed(results) if result.highlight is not None), None),
             email_review=email_review,

@@ -2,8 +2,10 @@
 The photographs of a product module's case: its site on a computer and on a phone, and its problem on the page the
 module builds, all taken through PageSpeed Insights.
 
-The notification that tells of a case keeps the photographs taken for it, purged with it. The module's own page of a
-case (a site's sheet) keeps the newest ones in ``module_case_screenshots``, taken again once they are a week old.
+A case has one set of photographs, kept in ``module_case_screenshots``: its notifications and the module's own page
+of it (a site's sheet) all show that set, with the date it was taken. It is taken when the case is first told or
+opened, and again only when the site or its problem changed. The notifications raised before that rule keep the
+photographs taken for them, purged with them.
 """
 
 from __future__ import annotations
@@ -162,8 +164,8 @@ class CaseScreenshotsService:
     CONCURRENT_CAPTURES: ClassVar[int] = 2
     PENDING_STALE_AFTER: ClassVar[timedelta] = timedelta(minutes=6)
     FAILURE_RETRIED_AFTER: ClassVar[timedelta] = timedelta(hours=1)
-    PAGE_SCREENSHOTS_REFRESHED_AFTER: ClassVar[timedelta] = timedelta(days=7)
     PAGE_SCREENSHOTS_KEPT_FOR: ClassVar[timedelta] = timedelta(days=90)
+    _CAPTURE_POLL_SECONDS: ClassVar[float] = 1.0
 
     def __init__(self) -> None:
         self._background_tasks: set[asyncio.Task[None]] = set()
@@ -246,10 +248,10 @@ class CaseScreenshotsService:
         problem_view: NotificationProblemView | None,
     ) -> NotificationScreenshotsOut:
         """
-        The photographs a module's own page of a case shows, taken in the background when they are needed.
+        The one set of photographs of a case, taken in the background when it is needed.
 
-        They are taken again when the site or its problem changed, when they are a week old, and after a failure or a
-        lost capture; a failure is not retried within the hour.
+        They are taken again when the site or its problem changed, and after a failure or a lost capture; a failure
+        is not retried within the hour.
 
         Args:
             db: Active database session.
@@ -298,6 +300,66 @@ class CaseScreenshotsService:
         entry: CaseScreenshots | None = CaseScreenshots.read(row.entry) if row is not None else None
         return entry.problem_photograph() if entry is not None else None
 
+    def has_page_screenshots(self, db: Session, *, user_id: int, module_key: str, case_key: str) -> bool:
+        """
+        Whether a case already has its set of photographs, taken or being taken.
+
+        Args:
+            db: Active database session.
+            user_id: The owner of the case.
+            module_key: The module of the case.
+            case_key: The case.
+
+        Returns:
+            True once photographs were asked for the case.
+        """
+        return self._page_row(db, user_id, module_key, case_key) is not None
+
+    async def problem_photograph_now(
+        self,
+        db: Session,
+        *,
+        user_id: int,
+        module_key: str,
+        case_key: str,
+        website_url: str,
+        problem_view: NotificationProblemView,
+        patience: timedelta,
+    ) -> NotificationProblemPhotograph | None:
+        """
+        The photograph of a case's problem, taken on the spot when the case holds none yet.
+
+        The database connection is given back while the photograph is taken; a capture already running is waited
+        for rather than started twice.
+
+        Args:
+            db: Active database session.
+            user_id: The owner of the case.
+            module_key: The module of the case.
+            case_key: The case.
+            website_url: The site photographed.
+            problem_view: The problem to photograph.
+            patience: How long to wait for the photograph at most.
+
+        Returns:
+            The photograph, None when it could not be taken in that time.
+        """
+        stored_photograph: NotificationProblemPhotograph | None = self._read_stored_problem_photograph(
+            db, user_id, module_key, case_key, website_url
+        )
+        if stored_photograph is not None:
+            return stored_photograph
+        db.commit()
+        page_key: tuple[int, str, str] = (user_id, module_key, case_key)
+        if page_key not in self._pages_being_photographed:
+            await self._start_page_capture(user_id, module_key, case_key, website_url, problem_view)
+        loop: asyncio.AbstractEventLoop = asyncio.get_running_loop()
+        deadline: float = loop.time() + patience.total_seconds()
+        while page_key in self._pages_being_photographed and loop.time() < deadline:
+            await asyncio.sleep(self._CAPTURE_POLL_SECONDS)
+        db.expire_all()
+        return self._read_stored_problem_photograph(db, user_id, module_key, case_key, website_url)
+
     def purge_unopened_pages(self) -> None:
         """Delete the photographs of the cases whose page was not opened for 90 days, and their files (never raises)."""
         cutoff: datetime = naive_utc_now() - self.PAGE_SCREENSHOTS_KEPT_FOR
@@ -335,10 +397,21 @@ class CaseScreenshotsService:
         if entry.status == "failed":
             return NotificationScreenshotsOut(status="failed", failure=entry.failure) if is_recent_attempt else None
         is_problem_photograph_up_to_date: bool = (entry.problem_photograph() is not None) == (problem_view is not None)
-        is_fresh: bool = age is not None and age < self.PAGE_SCREENSHOTS_REFRESHED_AFTER
-        if is_fresh and (is_problem_photograph_up_to_date or is_recent_attempt):
-            return NotificationScreenshotsOut(status="ready", items=entry.screenshots_to_show())
+        if is_problem_photograph_up_to_date or is_recent_attempt:
+            return NotificationScreenshotsOut(
+                status="ready", items=entry.screenshots_to_show(), taken_at=entry.started_at
+            )
         return None
+
+    def _read_stored_problem_photograph(
+        self, db: Session, user_id: int, module_key: str, case_key: str, website_url: str
+    ) -> NotificationProblemPhotograph | None:
+        """The photograph of a case's problem kept for its site as it is today, None when the set holds none."""
+        row: ModuleCaseScreenshots | None = self._page_row(db, user_id, module_key, case_key)
+        entry: CaseScreenshots | None = CaseScreenshots.read(row.entry) if row is not None else None
+        if entry is None or entry.website_url != website_url:
+            return None
+        return entry.problem_photograph()
 
     async def _start_page_capture(
         self,

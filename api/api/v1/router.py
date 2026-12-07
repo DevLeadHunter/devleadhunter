@@ -31,6 +31,7 @@ from .routes import (
     exports,
     health,
     interactions,
+    module_assistant,
     notifications,
     orders,
     organizations,
@@ -77,6 +78,7 @@ router.include_router(unsubscribe.router)
 router.include_router(exports.router)
 router.include_router(interactions.router)
 router.include_router(notifications.router)
+router.include_router(module_assistant.router)
 router.include_router(demo_events.router)
 router.include_router(demo_sites.router)
 # The installed product modules (the receptionist, the Apple Wallet cards…), each behind its switch, mounted here

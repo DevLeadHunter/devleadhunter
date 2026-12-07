@@ -89,10 +89,12 @@ export type NotificationScreenshot = {
 
 export type NotificationScreenshotsStatus = 'none' | 'pending' | 'ready' | 'failed'
 
+/** `taken_at` says when the photographs shown were taken (naive UTC); older apps and empty sets carry none. */
 export type NotificationCaseScreenshots = {
   status: NotificationScreenshotsStatus
   items: NotificationScreenshot[]
   failure: string | null
+  taken_at?: string | null
 }
 
 export type NotificationCaseEmailStatus = 'available' | 'unavailable' | 'scheduled' | 'sent' | 'declined'
@@ -140,9 +142,12 @@ export type NotificationEmailDraftFailure = {
   detail: string
 }
 
+/** `morning_*` is always the next 9 am on a day emails are read; `suggested_*` is set only when now is a bad time. */
 export type NotificationEmailSendTime = {
   suggested_send_at: string | null
   suggested_label: string | null
+  morning_send_at: string | null
+  morning_label: string | null
 }
 
 export type NotificationEmailToSend = {
@@ -275,9 +280,9 @@ export class NotificationsService {
   }
 
   /**
-   * When to send a case's email instead of now: the next morning at 9, past 8 pm, a Sunday or a public holiday.
+   * When an email can be planned for instead of leaving now: the next morning at 9 on a day emails are read.
    *
-   * @returns The time to propose and how to say it, both null when now is a good time.
+   * @returns That morning and how a button says it.
    */
   static async getEmailSendTime(): Promise<NotificationEmailSendTime> {
     return ApiClient.get<NotificationEmailSendTime>('/api/v1/notifications/email-send-time')

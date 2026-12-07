@@ -1,10 +1,13 @@
-"""The assistant of a product module: the question the owner asks and the parts of an answer every module shares."""
+"""
+The assistant of a product module: the question the owner asks, the parts of an answer every module shares, and the
+conversations kept for the owner.
+"""
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 AssistantSuggestionTone = Literal["blue", "violet", "green", "amber", "red"]
 
@@ -112,6 +115,34 @@ class AssistantHighlight(BaseModel):
     link_to: str
 
 
+class AssistantRow(BaseModel):
+    """
+    One line of a short list under an answer: a record of the module, and one fact about it.
+
+    Attributes:
+        title: Who or what it is.
+        fact: The one thing to know about it.
+        to: The page a touch opens.
+    """
+
+    title: str
+    fact: str
+    to: str
+
+
+class AssistantAction(BaseModel):
+    """
+    What an answer offers to do next, on a page of the module.
+
+    Attributes:
+        label: The words of its button (« Écrire aux 10 plus récents »).
+        to: The page a touch opens.
+    """
+
+    label: str
+    to: str
+
+
 class AssistantEmailReview(BaseModel):
     """
     Emails the assistant prepared, that the owner reads again one by one before any of them leaves.
@@ -131,6 +162,9 @@ class AssistantAnswer(BaseModel):
 
     Attributes:
         text: The answer in a sentence or two, every figure read from the database.
+        rows: The first records the answer is about, as lines; empty when it shows none.
+        rest_label: What stands under the lines for the records not shown (« et 7 autres »), None when all are.
+        action: What the answer offers to do next on a page of the module, None when it offers nothing.
         chart: A chart, None when the answer has none.
         highlight: One thing to look at first, None when there is none.
         email_review: Emails to read again before they leave, None when the answer prepared none.
@@ -139,8 +173,78 @@ class AssistantAnswer(BaseModel):
     """
 
     text: str
+    rows: list[AssistantRow] = Field(default_factory=list[AssistantRow])
+    rest_label: str | None = None
+    action: AssistantAction | None = None
     chart: AssistantChart | None = None
     highlight: AssistantHighlight | None = None
     email_review: AssistantEmailReview | None = None
     next_questions: list[str] = Field(default_factory=list[str])
     context: str = ""
+
+
+class AssistantSavedExchange(BaseModel):
+    """
+    A question of a conversation with the answer the page drew, as it is kept.
+
+    Attributes:
+        question: The owner's words.
+        answer: The answer as the module gave it, its own cards included.
+    """
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    question: str = Field(min_length=1, max_length=500)
+    answer: dict[str, Any]
+
+
+class AssistantConversationLine(BaseModel):
+    """
+    One conversation in the list.
+
+    Attributes:
+        id: The conversation.
+        title: Its first question.
+    """
+
+    id: int
+    title: str
+
+
+class AssistantConversationGroup(BaseModel):
+    """
+    The conversations of one day, or of one stretch of older days.
+
+    Attributes:
+        label: « Aujourd’hui », « Samedi 5 décembre », « La semaine dernière », « Novembre 2026 ».
+        conversations: Its conversations, the latest first.
+    """
+
+    label: str
+    conversations: list[AssistantConversationLine]
+
+
+class AssistantConversationList(BaseModel):
+    """
+    The owner's conversations with a module's assistant.
+
+    Attributes:
+        groups: The conversations by day, the latest first.
+    """
+
+    groups: list[AssistantConversationGroup]
+
+
+class AssistantConversationDetail(BaseModel):
+    """
+    One conversation, ready to be drawn again.
+
+    Attributes:
+        id: The conversation.
+        title: Its first question.
+        exchanges: Its questions and answers, oldest first.
+    """
+
+    id: int
+    title: str
+    exchanges: list[AssistantSavedExchange]

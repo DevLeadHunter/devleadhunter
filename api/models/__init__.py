@@ -23,6 +23,7 @@ from models.email_unsubscribe import EmailUnsubscribe
 from models.facebook_exclusion import FacebookPageExclusion
 from models.geocoded_city import GeocodedCity
 from models.health import HealthStatus
+from models.module_assistant_conversation import ModuleAssistantConversation
 from models.module_case_screenshots import ModuleCaseScreenshots
 from models.notification import Notification
 from models.order import Order
@@ -74,6 +75,7 @@ __all__ = [
     "FacebookPageExclusion",
     "GeocodedCity",
     "HealthStatus",
+    "ModuleAssistantConversation",
     "ModuleCaseScreenshots",
     "Notification",
     "Order",

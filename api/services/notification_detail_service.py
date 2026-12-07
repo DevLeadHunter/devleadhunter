@@ -12,9 +12,10 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import AsyncIterator
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from functools import partial
 from typing import Any, ClassVar
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -29,7 +30,6 @@ from core.product_modules.notification_detail import (
     NotificationDetail,
     NotificationEmailRequest,
     NotificationProblemPhotograph,
-    NotificationProblemView,
     ProspectEmailBrief,
     StoredNotification,
 )
@@ -57,10 +57,8 @@ from schemas.notification import (
 from services.case_screenshots_service import CaseScreenshots, CaseScreenshotsService, case_screenshots_service
 from services.email_signatures import get_default_signature
 from services.prospect_email_writer import ProspectEmailProgress, ProspectEmailWriting, prospect_email_writer
-from services.r2_storage_service import r2_storage
 from services.scheduled_email_service import ScheduledEmailError, scheduled_email_service
-from services.send_policy_service import ResolvedPolicy, send_policy_service
-from services.site_screenshot_service import ScreenshotFolder
+from services.send_policy_service import SENDER_TIMEZONE, ResolvedPolicy, send_policy_service
 
 logger = logging.getLogger(__name__)
 
@@ -159,7 +157,6 @@ class NotificationDetailService:
 
     def __init__(self) -> None:
         self._background_tasks: set[asyncio.Task[None]] = set()
-        self._attachments_lock: asyncio.Lock | None = None
         self._draft_writings: dict[tuple[int, str], _EmailDraftWriting] = {}
 
     @staticmethod
@@ -256,7 +253,7 @@ class NotificationDetailService:
         decisions: dict[str, Any] = dict(row.decisions or {})
         scheduled_statuses: dict[int, str] = self._scheduled_email_statuses(db, decisions)
         for case in detail.cases if detail is not None else []:
-            screenshots: NotificationScreenshotsOut = await self._screenshots_of(row, case)
+            screenshots: NotificationScreenshotsOut = await self._screenshots_of(db, row, case)
             cases.append(self._case_out(case, screenshots, decisions.get(case.key), scheduled_statuses))
         open_url: str = self._dashboard_path(detail.open_url if detail is not None else None) or row.url
         return NotificationDetailResponse(
@@ -455,20 +452,36 @@ class NotificationDetailService:
 
     def suggested_send_time(self, now: datetime | None = None) -> NotificationEmailSendTimeResponse:
         """
-        When to send a case's email instead of now: the next morning at 9, past 8 pm, on a Sunday or a public holiday.
+        When an email to a business can leave instead of now: the next morning at 9 on a day emails are read.
 
         Args:
             now: The current time (naive UTC), now when not given.
 
         Returns:
-            The time to propose and how to say it, both None when now is a good time to send.
+            The next morning (``morning_*``), always; and the time to propose first (``suggested_*``) only when now
+            is a bad time to send: past 8 pm, on a Sunday or a public holiday.
         """
         moment: datetime = now or naive_utc_now()
+        morning_at: datetime = self._find_next_morning(moment)
+        send_time: NotificationEmailSendTimeResponse = NotificationEmailSendTimeResponse(
+            morning_send_at=morning_at,
+            morning_label=scheduled_email_service.build_relative_send_time_label(morning_at, moment),
+        )
         send_at: datetime = send_policy_service.advance_into_window(moment, self.GOOD_SENDING_HOURS)
-        if send_at == moment:
-            return NotificationEmailSendTimeResponse()
-        return NotificationEmailSendTimeResponse(
-            suggested_send_at=send_at, suggested_label=scheduled_email_service.send_time_label(send_at)
+        if send_at != moment:
+            send_time.suggested_send_at = send_at
+            send_time.suggested_label = scheduled_email_service.send_time_label(send_at)
+        return send_time
+
+    def _find_next_morning(self, moment: datetime) -> datetime:
+        """The next opening of the good sending hours strictly after an instant (naive UTC)."""
+        sender_zone: ZoneInfo = ZoneInfo(SENDER_TIMEZONE)
+        local_moment: datetime = moment.replace(tzinfo=UTC).astimezone(sender_zone)
+        opening_hour: int = self.GOOD_SENDING_HOURS.window_start_hour
+        opening_day: datetime = local_moment if local_moment.hour < opening_hour else local_moment + timedelta(days=1)
+        local_opening: datetime = opening_day.replace(hour=opening_hour, minute=0, second=0, microsecond=0)
+        return send_policy_service.advance_into_window(
+            local_opening.astimezone(UTC).replace(tzinfo=None), self.GOOD_SENDING_HOURS
         )
 
     def latest_problem_photograph(
@@ -550,97 +563,44 @@ class NotificationDetailService:
                 if row is None:
                     return
                 detail: NotificationDetail | None = self.describe(db, row)
-                module_key: str = row.category
-                cases_with_a_site: list[NotificationCase] = [
-                    case for case in (detail.cases if detail else []) if case.website_url
-                ]
-            for case in cases_with_a_site:
-                await self._start_capture(notification_id, module_key, case)
+                for case in detail.cases if detail else []:
+                    await self._screenshots_of(db, row, case)
         except Exception:
             logger.warning("[NotificationDetail] could not prepare notification %s", notification_id, exc_info=True)
 
-    async def _screenshots_of(self, row: Notification, case: NotificationCase) -> NotificationScreenshotsOut:
-        """The photographs of a case's site; starts them when missing, stale, failed long ago, or without the problem."""
+    async def _screenshots_of(
+        self, db: Session, row: Notification, case: NotificationCase
+    ) -> NotificationScreenshotsOut:
+        """
+        The photographs of a case's site: the case's one set, started when it is missing.
+
+        A notification raised before a case had its own set shows the photographs taken for it then, as long as
+        the case has no set yet and they show the problem the case shows today.
+        """
         if not case.website_url:
             return NotificationScreenshotsOut(status="none")
-        entry: CaseScreenshots | None = CaseScreenshots.read((row.attachments or {}).get(case.key))
-        now: datetime = naive_utc_now()
-        is_missing_the_problem_photograph: bool = (
-            entry is not None
-            and case.problem_view is not None
-            and entry.version < CaseScreenshotsService.CAPTURE_VERSION
+        has_own_set: bool = case_screenshots_service.has_page_screenshots(
+            db, user_id=row.user_id, module_key=row.category, case_key=case.key
         )
-        if entry is not None and entry.website_url == case.website_url and not is_missing_the_problem_photograph:
-            age: timedelta | None = entry.age(now)
-            if entry.status == "ready":
-                return NotificationScreenshotsOut(status="ready", items=entry.screenshots_to_show())
-            if entry.status == "failed" and (age is None or age < CaseScreenshotsService.FAILURE_RETRIED_AFTER):
-                return NotificationScreenshotsOut(status="failed", failure=entry.failure)
-            if entry.status == "pending" and age is not None and age < CaseScreenshotsService.PENDING_STALE_AFTER:
-                return NotificationScreenshotsOut(status="pending")
-        await self._start_capture(row.id, row.category, case)
-        return NotificationScreenshotsOut(status="pending")
-
-    async def _start_capture(self, notification_id: int, module_key: str, case: NotificationCase) -> None:
-        """Mark a case's photographs as being taken and take them in the background."""
-        website_url: str = case.website_url or ""
-        previous_keys: list[str] = await self._write_case_screenshots(
-            notification_id, case.key, CaseScreenshotsService.pending_entry(website_url)
-        )
-        task: asyncio.Task[None] = asyncio.get_running_loop().create_task(
-            self._capture(notification_id, module_key, case.key, website_url, case.problem_view, previous_keys)
-        )
-        self._background_tasks.add(task)
-        task.add_done_callback(self._background_tasks.discard)
-
-    async def _capture(
-        self,
-        notification_id: int,
-        module_key: str,
-        case_key: str,
-        website_url: str,
-        problem_view: NotificationProblemView | None,
-        previous_keys: list[str],
-    ) -> None:
-        """Take a case's photographs, keep them or why none could be taken, then delete the files they replace."""
-        folder: ScreenshotFolder = ScreenshotFolder(
-            path=r2_storage.notification_screenshots_folder(notification_id), case_key=case_key
-        )
-        entry: dict[str, Any] = await case_screenshots_service.take(
-            module_key=module_key, website_url=website_url, problem_view=problem_view, folder=folder
-        )
-        await self._write_case_screenshots(notification_id, case_key, entry)
-        if previous_keys:
-            try:
-                await asyncio.to_thread(r2_storage.delete_many, previous_keys)
-            except Exception:
-                logger.warning("[NotificationDetail] old screenshots of notification %s kept", notification_id)
-
-    async def _write_case_screenshots(self, notification_id: int, case_key: str, entry: dict[str, Any]) -> list[str]:
-        """
-        Store a case's photographs on its notification, one writer at a time.
-
-        Returns:
-            The bucket keys of the photographs this entry replaces.
-        """
-        async with self._lock():
-            return await asyncio.to_thread(self._store_case_screenshots, notification_id, case_key, entry)
-
-    def _store_case_screenshots(self, notification_id: int, case_key: str, entry: dict[str, Any]) -> list[str]:
-        """Merge a case's entry into the notification's ``attachments`` (own session)."""
-        with SessionLocal() as db:
-            row: Notification | None = db.get(Notification, notification_id)
-            if row is None:
-                return []
-            attachments: dict[str, Any] = dict(row.attachments or {})
-            replaced_keys: list[str] = (
-                self.screenshot_keys({case_key: attachments[case_key]}) if case_key in attachments else []
+        earlier: CaseScreenshots | None = CaseScreenshots.read((row.attachments or {}).get(case.key))
+        if (
+            not has_own_set
+            and earlier is not None
+            and earlier.status == "ready"
+            and earlier.website_url == case.website_url
+            and (case.problem_view is None or earlier.version >= CaseScreenshotsService.CAPTURE_VERSION)
+        ):
+            return NotificationScreenshotsOut(
+                status="ready", items=earlier.screenshots_to_show(), taken_at=earlier.started_at
             )
-            attachments[case_key] = entry
-            row.attachments = attachments
-            db.commit()
-            kept_keys: set[str] = set(self.screenshot_keys({case_key: entry}))
-            return [key for key in replaced_keys if key not in kept_keys]
+        return await case_screenshots_service.page_screenshots(
+            db,
+            user_id=row.user_id,
+            module_key=row.category,
+            case_key=case.key,
+            website_url=case.website_url,
+            problem_view=case.problem_view,
+        )
 
     def _case_out(
         self,
@@ -928,12 +888,6 @@ class NotificationDetailService:
     def _dashboard_path(self, url: str | None) -> str | None:
         """A link kept only when it stays inside the dashboard."""
         return url if self._is_dashboard_path(url) else None
-
-    def _lock(self) -> asyncio.Lock:
-        """The lock of the ``attachments`` writes, made on the running loop."""
-        if self._attachments_lock is None:
-            self._attachments_lock = asyncio.Lock()
-        return self._attachments_lock
 
 
 notification_detail_service = NotificationDetailService()

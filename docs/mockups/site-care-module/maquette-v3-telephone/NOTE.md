@@ -67,7 +67,32 @@ Tranché le 7 décembre : pas d'écran ni de ligne « sites mis de côté ».
 - 58 contrôles joués par script : accueil → dix mails → programmés → contactés ; filtre qui change le chiffre ; une fiche → mail → envoi ; assistant → dix mails → retour dans la conversation → liste des conversations (celle qu'on quitte est gardée, celle qu'on rouvre est surlignée, « Nouvelle », recherche) ; relance ; plus aucune des phrases d'explication retirées.
 - **Pas vérifié** : les clics dans le canevas publié lui-même (la page demande le compte de Léo ; l'extension Chrome n'était pas connectée ce jour-là, aux trois passes).
 
-## Si Léo valide : l'ordre du code
+## Codée le 7 décembre (module v1.15.0)
+
+Maquette validée, les décisions laissées au développement, avec une consigne : corriger au passage ce qui
+n'allait pas entre les pages qui font la même chose (notifications, fiches, assistant).
+
+Les quatre points, tranchés avec les choix de la maquette :
+
+1. **Une relance**, une seule, proposée depuis la fiche d'un site contacté ; elle répond au premier mail.
+2. **Les sites piratés sans adresse** restent hors de l'écran ; l'adresse est recherchée à chaque relecture.
+3. **« Programmer pour demain à 9 h » d'abord**, « Envoyer maintenant » ensuite, partout : fiche, mails à la
+   suite, volet d'une notification.
+4. **L'historique de l'assistant garde tout.**
+
+Ce qui a bougé en codant :
+
+- La suggestion « Écris à 10 sites piratés » dit le nombre qui reste (« Écris aux 3 sites piratés ») et
+  disparaît quand il n'en reste aucun : elle ne promet plus dix mails pour répondre « aucun site ».
+- La recherche des conversations lit les questions, les réponses et les sites cités, pas seulement le titre.
+- Le retour arrière rend la place laissée dans toutes les pages du dashboard ; une conversation s'ouvre sur sa
+  dernière question, et la fin d'une série de mails lancée par l'assistant ramène à la conversation.
+- La Veille n'est plus dans le menu, mais l'assistant y mène quand on lui en parle ; une date qui concerne
+  plusieurs sites ouvre « À contacter » sur son type de souci.
+- Reste en l'état : le mail écrit depuis une notification est gardé sur la notification, celui de la fiche sur
+  le site. Deux brouillons pour un même site, sans conséquence tant qu'un seul part (l'autre est refusé).
+
+## L'ordre du code (prévu le 7 décembre, suivi)
 
 1. API du module : chiffres qui suivent le filtre, listes « à contacter » sans les sites sans adresse ni à revoir, date de découverte, recherche de la nuit qui réessaie.
 2. Cœur : un jeu de photos par site, pris à la découverte ; la page du prospect l'exige avant tout envoi.

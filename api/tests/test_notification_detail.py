@@ -18,6 +18,7 @@ from sqlalchemy import Column, Integer, MetaData, String, Table, inspect
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
+import services.case_screenshots_service as case_screenshots_module
 import services.notification_detail_service as detail_module
 import services.notification_service as notification_module
 from api.v1.routes.notifications import router as notifications_router
@@ -44,6 +45,7 @@ from migrations import (
     add_scheduled_email_notification_columns,
 )
 from models.email_signature import EmailSignature
+from models.module_case_screenshots import ModuleCaseScreenshots
 from models.notification import Notification
 from models.scheduled_email import ScheduledEmail
 from models.user import User
@@ -53,6 +55,7 @@ from schemas.notification import (
     NotificationEmailDraftResponse,
 )
 from services.auth_service import get_current_user
+from services.case_screenshots_service import CaseScreenshotsService
 from services.notification_detail_service import NotificationDetailService, NotificationEmailDraftEvent
 from services.prospect_email_writer import (
     PartialEmailAnswer,
@@ -170,13 +173,22 @@ def owner(db: Session) -> User:
 
 @pytest.fixture
 def background_sessions(engine: Engine, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The service's own sessions (screenshots written in the background) open on the test's database."""
+    """The services' own sessions (screenshots written in the background) open on the test's database."""
     monkeypatch.setattr(detail_module, "SessionLocal", sessionmaker(bind=engine))
+    monkeypatch.setattr(case_screenshots_module, "SessionLocal", sessionmaker(bind=engine))
 
 
 @pytest.fixture
-def service(background_sessions: None) -> NotificationDetailService:
-    """A fresh service: its lock and slots belong to the test's event loop."""
+def case_photographs(background_sessions: None, monkeypatch: pytest.MonkeyPatch) -> CaseScreenshotsService:
+    """A fresh keeper of the cases' photographs: its slots belong to the test's event loop."""
+    fresh_service: CaseScreenshotsService = CaseScreenshotsService()
+    monkeypatch.setattr(detail_module, "case_screenshots_service", fresh_service)
+    return fresh_service
+
+
+@pytest.fixture
+def service(case_photographs: CaseScreenshotsService) -> NotificationDetailService:
+    """A fresh service, on a fresh keeper of the cases' photographs."""
     return NotificationDetailService()
 
 
@@ -275,7 +287,7 @@ def _detail(service: NotificationDetailService, db: Session, row: Notification) 
 
     async def run() -> dict[str, Any]:
         response = await service.detail(db, row)
-        await asyncio.gather(*list(service._background_tasks))  # pyright: ignore[reportPrivateUsage]
+        await asyncio.gather(*list(detail_module.case_screenshots_service._background_tasks))  # pyright: ignore[reportPrivateUsage]
         return response.model_dump()
 
     return asyncio.run(run())
@@ -309,28 +321,71 @@ class TestTheNotificationPage:
         first: dict[str, Any] = _detail(service, db, row)
         db.refresh(row)
         second: dict[str, Any] = _detail(service, db, row)
+        shown: dict[str, Any] = second["cases"][0]["screenshots"]
 
         assert first["module_label"] == "Module factice"
         assert first["cases"][0]["screenshots"]["status"] == "pending"
-        assert second["cases"][0]["screenshots"] == {
-            "status": "ready",
-            "items": [
-                {
-                    "view": "desktop",
-                    "label": "Sur ordinateur",
-                    "url": f"https://bucket.example/{row.id}/{_CASE_KEY}-desktop.webp",
-                    "full_url": f"https://bucket.example/{row.id}/{_CASE_KEY}-desktop-full.webp",
-                },
-                {
-                    "view": "mobile",
-                    "label": "Sur téléphone",
-                    "url": f"https://bucket.example/{row.id}/{_CASE_KEY}-mobile.webp",
-                    "full_url": None,
-                },
-            ],
-            "failure": None,
-        }
+        assert (shown["status"], shown["failure"], shown["taken_at"] is not None) == ("ready", None, True)
+        assert shown["items"] == [
+            {
+                "view": "desktop",
+                "label": "Sur ordinateur",
+                "url": f"https://bucket.example/{owner.id}/{_CASE_KEY}-desktop.webp",
+                "full_url": f"https://bucket.example/{owner.id}/{_CASE_KEY}-desktop-full.webp",
+            },
+            {
+                "view": "mobile",
+                "label": "Sur téléphone",
+                "url": f"https://bucket.example/{owner.id}/{_CASE_KEY}-mobile.webp",
+                "full_url": None,
+            },
+        ]
         assert screenshots_taken == [_WEBSITE]
+
+    def test_two_notifications_of_a_case_show_the_same_photographs_taken_once(
+        self,
+        db: Session,
+        owner: User,
+        service: NotificationDetailService,
+        fake_module: _FakeModule,
+        screenshots_taken: list[str],
+    ) -> None:
+        first_row = _notification(db, owner)
+        second_row = _notification(db, owner)
+
+        _detail(service, db, first_row)
+        of_the_first: dict[str, Any] = _detail(service, db, first_row)["cases"][0]["screenshots"]
+        of_the_second: dict[str, Any] = _detail(service, db, second_row)["cases"][0]["screenshots"]
+
+        assert of_the_first["status"] == "ready"
+        assert of_the_second == of_the_first
+        assert screenshots_taken == [_WEBSITE]
+        assert db.query(ModuleCaseScreenshots).count() == 1
+
+    def test_a_notification_raised_before_a_case_had_its_own_photographs_shows_those_taken_for_it(
+        self,
+        db: Session,
+        owner: User,
+        service: NotificationDetailService,
+        fake_module: _FakeModule,
+        screenshots_taken: list[str],
+    ) -> None:
+        earlier_entry: dict[str, Any] = {
+            "status": "ready",
+            "version": 2,
+            "website_url": _WEBSITE,
+            "started_at": naive_utc_now().isoformat(),
+            "items": [{"view": "desktop", "url": "https://bucket.example/earlier.webp", "key": "images/earlier.webp"}],
+        }
+        row = _notification(db, owner, attachments={_CASE_KEY: earlier_entry})
+
+        shown: dict[str, Any] = _detail(service, db, row)["cases"][0]["screenshots"]
+
+        assert (shown["status"], [item["url"] for item in shown["items"]]) == (
+            "ready",
+            ["https://bucket.example/earlier.webp"],
+        )
+        assert screenshots_taken == []
 
     def test_a_case_s_problem_is_photographed_first_on_the_page_its_module_builds(
         self,
@@ -357,7 +412,7 @@ class TestTheNotificationPage:
         assert fake_module.problem_pages_built == [(_WEBSITE, problem_view)]
         assert problem_pages_photographed == ["<html><body><section>Liens cachés</section></body></html>"]
 
-    def test_photographs_taken_before_the_problem_could_be_shown_are_taken_again_and_their_files_deleted(
+    def test_photographs_taken_before_the_problem_could_be_shown_give_way_to_the_case_s_own(
         self,
         db: Session,
         owner: User,
@@ -365,10 +420,7 @@ class TestTheNotificationPage:
         fake_module: _FakeModule,
         screenshots_taken: list[str],
         problem_pages_photographed: list[str],
-        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        deleted: list[str] = []
-        monkeypatch.setattr(r2_storage, "delete_many", deleted.extend)
         fake_module.case = _case(problem_view=NotificationProblemView(label="Ce qui est caché"))
         old_entry: dict[str, Any] = {
             "status": "ready",
@@ -385,7 +437,6 @@ class TestTheNotificationPage:
         assert first["cases"][0]["screenshots"]["status"] == "pending"
         assert second["cases"][0]["screenshots"]["items"][0]["view"] == "problem"
         assert (screenshots_taken, len(problem_pages_photographed)) == ([_WEBSITE], 1)
-        assert deleted == ["images/old.webp"]
 
     def test_what_the_module_worked_out_for_an_old_notification_is_kept(
         self, db: Session, owner: User, service: NotificationDetailService, fake_module: _FakeModule
@@ -423,12 +474,9 @@ class TestTheNotificationPage:
         db.refresh(row)
 
         failed: dict[str, Any] = _detail(service, db, row)
-        attachments: dict[str, Any] = dict(row.attachments or {})
-        attachments[_CASE_KEY] = {
-            **attachments[_CASE_KEY],
-            "started_at": (naive_utc_now() - timedelta(hours=2)).isoformat(),
-        }
-        row.attachments = attachments
+        kept: ModuleCaseScreenshots = db.query(ModuleCaseScreenshots).one()
+        db.refresh(kept)
+        kept.entry = {**kept.entry, "started_at": (naive_utc_now() - timedelta(hours=2)).isoformat()}
         db.commit()
         _detail(service, db, row)
 
@@ -436,6 +484,7 @@ class TestTheNotificationPage:
             "status": "failed",
             "items": [],
             "failure": "Le site ne répond pas.",
+            "taken_at": None,
         }
         assert attempts == [_WEBSITE, _WEBSITE]
 
@@ -726,6 +775,24 @@ class TestTheEmailPlannedForLater:
         proposal = service.suggested_send_time(now)
 
         assert (proposal.suggested_send_at, proposal.suggested_label) == expected
+
+    @pytest.mark.parametrize(
+        ("now", "expected"),
+        [
+            (datetime(2026, 12, 7, 0, 30), (datetime(2026, 12, 7, 8, 0), "aujourd’hui à 9 h")),
+            (datetime(2026, 12, 7, 13, 0), (datetime(2026, 12, 8, 8, 0), "demain à 9 h")),
+            (datetime(2026, 12, 7, 23, 30), (datetime(2026, 12, 8, 8, 0), "aujourd’hui à 9 h")),
+            (datetime(2026, 12, 5, 15, 0), (datetime(2026, 12, 7, 8, 0), "lundi à 9 h")),
+            (datetime(2026, 12, 24, 20, 0), (datetime(2026, 12, 26, 8, 0), "samedi à 9 h")),
+        ],
+        ids=["monday-1-30-am", "monday-2-pm", "tuesday-0-30-am", "saturday-4-pm", "christmas-eve-9-pm"],
+    )
+    def test_the_next_morning_at_9_is_always_offered_and_said_as_a_button_says_it(
+        self, service: NotificationDetailService, now: datetime, expected: tuple[datetime, str]
+    ) -> None:
+        proposal = service.suggested_send_time(now)
+
+        assert (proposal.morning_send_at, proposal.morning_label) == expected
 
     def test_an_email_planned_for_the_morning_leaves_then_through_the_module(
         self,

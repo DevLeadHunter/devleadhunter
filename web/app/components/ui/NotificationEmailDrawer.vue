@@ -40,7 +40,7 @@
           v-else
           id="notification-email-form"
           class="flex flex-1 flex-col gap-5 overflow-y-auto px-5 py-5"
-          @submit.prevent="sendOrProposeAndTell"
+          @submit.prevent
         >
           <div class="flex flex-col gap-1.5">
             <span class="app-label">À</span>
@@ -84,7 +84,6 @@
               <span v-else class="text-[var(--app-red)]">
                 Aucune signature par défaut : le mail partira sans signature.
               </span>
-              Relisez et modifiez librement avant d'envoyer.
             </p>
             <p v-if="!isWrittenByModel">L'IA n'a pas répondu : voici le message habituel du module, à relire.</p>
           </div>
@@ -95,75 +94,7 @@
             {{ sendFailureMessage }}
           </p>
 
-          <div v-if="sendTimeProposal" class="flex flex-col gap-3" role="group" aria-labelledby="send-time-question">
-            <div class="flex items-start gap-2.5">
-              <UIcon name="i-lucide-clock" class="mt-0.5 h-4 w-4 shrink-0 text-[var(--app-ink-soft)]" />
-              <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-                <p id="send-time-question" class="text-sm font-medium text-[var(--app-ink)]">
-                  Programmer l'envoi pour {{ sendTimeProposal.suggested_label }} ?
-                </p>
-                <p class="text-xs leading-relaxed text-[var(--app-ink-soft)]">
-                  Le soir, le dimanche ou un jour férié, un mail a moins de chances d'être lu.
-                </p>
-              </div>
-              <button
-                type="button"
-                class="flex h-7 w-7 shrink-0 items-center justify-center rounded text-[var(--app-ink-soft)] transition-colors hover:bg-[var(--app-surface-2)] hover:text-[var(--app-ink)] pointer-coarse:size-11"
-                aria-label="Fermer la proposition"
-                :disabled="isSending"
-                @click="dismissSendTimeProposal"
-              >
-                <UIcon name="i-lucide-x" class="h-4 w-4" />
-              </button>
-            </div>
-            <div class="flex flex-col gap-2 sm:flex-row">
-              <button
-                type="button"
-                class="app-btn-secondary h-11 w-full sm:h-9 sm:flex-1"
-                :disabled="isSending"
-                @click="sendAndTell(null)"
-              >
-                <UIcon
-                  v-if="isSending && !isSchedulingEmail"
-                  name="i-lucide-loader-circle"
-                  class="h-4 w-4 animate-spin"
-                />
-                Envoyer maintenant
-              </button>
-              <button
-                type="button"
-                class="app-btn-success h-11 w-full sm:h-9 sm:flex-1"
-                :disabled="isSending"
-                @click="sendAndTell(sendTimeProposal.suggested_send_at)"
-              >
-                <UIcon
-                  :name="isSending && isSchedulingEmail ? 'i-lucide-loader-circle' : 'i-lucide-calendar-clock'"
-                  class="h-4 w-4"
-                  :class="{ 'animate-spin': isSending && isSchedulingEmail }"
-                />
-                Programmer
-              </button>
-            </div>
-          </div>
-
-          <div v-else class="flex flex-col gap-2 sm:flex-row">
-            <button type="button" class="app-btn-secondary h-11 w-full sm:h-9 sm:flex-1" @click="emit('close')">
-              Annuler
-            </button>
-            <button
-              type="submit"
-              form="notification-email-form"
-              class="app-btn-success h-11 w-full sm:h-9 sm:flex-1"
-              :disabled="!canSend"
-            >
-              <UIcon
-                :name="isSending || isCheckingSendTime ? 'i-lucide-loader-circle' : 'i-lucide-send'"
-                class="h-4 w-4"
-                :class="{ 'animate-spin': isSending || isCheckingSendTime }"
-              />
-              {{ isSending ? 'Envoi…' : 'Envoyer le mail' }}
-            </button>
-          </div>
+          <UiEmailSendChoice :is-disabled="!canSend" :is-sending="isSending" @send="sendAndTell" />
         </div>
       </div>
     </Transition>
@@ -214,18 +145,13 @@ const {
   isDrafting,
   hasWritingStarted,
   isSending,
-  isSchedulingEmail,
-  isCheckingSendTime,
-  sendTimeProposal,
   draftFailureMessage,
   sendFailureMessage,
   canSend,
   followEmail,
   rewriteEmail,
   saveChangesAndStopFollowing,
-  sendOrProposeLater,
   send,
-  dismissSendTimeProposal,
 }: UseEmailDraftReturn = useEmailDraft(scrollMessageToEnd)
 
 const bodyField: Ref<HTMLTextAreaElement | null> = ref(null)
@@ -256,16 +182,8 @@ function tellSent(sentLabel: string | null): void {
 }
 
 /**
- * Send the email now when it is a good time, else propose the next morning first.
- * @returns A promise resolved once the email left, or the proposal or the failure is shown.
- */
-async function sendOrProposeAndTell(): Promise<void> {
-  tellSent(await sendOrProposeLater())
-}
-
-/**
- * Send the email now or at the accepted time.
- * @param sendAt - When to send it (the time the API proposed), null to send it now.
+ * Send the email now or at the time picked.
+ * @param sendAt - When to send it (the morning the API gave), null to send it now.
  * @returns A promise resolved once the email left or was planned, or its failure is shown.
  */
 async function sendAndTell(sendAt: string | null): Promise<void> {

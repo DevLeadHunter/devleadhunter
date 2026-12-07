@@ -124,11 +124,16 @@ class NotificationScreenshotOut(BaseModel):
 
 
 class NotificationScreenshotsOut(BaseModel):
-    """The photographs of a case's site: none to take, being taken, taken, or impossible (with the reason)."""
+    """
+    The photographs of a case's site: none to take, being taken, taken, or impossible (with the reason).
+
+    ``taken_at`` says when the photographs shown were taken (naive UTC), None while there are none.
+    """
 
     status: Literal["none", "pending", "ready", "failed"]
     items: list[NotificationScreenshotOut] = Field(default_factory=list)
     failure: str | None = None
+    taken_at: datetime | None = None
 
 
 class NotificationEmailOut(BaseModel):
@@ -204,10 +209,17 @@ class NotificationEmailDraftFailure(BaseModel):
 
 
 class NotificationEmailSendTimeResponse(BaseModel):
-    """The time to propose for sending a case's email instead of now, both None when now is a good time."""
+    """
+    When an email to a business can leave instead of now.
+
+    ``morning_*`` is the next morning at 9 on a day emails are read, and how to say it (« demain à 9 h »).
+    ``suggested_*`` is the time to propose first, both None when now is a good time to send.
+    """
 
     suggested_send_at: datetime | None = None
     suggested_label: str | None = None
+    morning_send_at: datetime | None = None
+    morning_label: str | None = None
 
 
 class NotificationEmailSendRequest(BaseModel):

@@ -1,5 +1,4 @@
 import type { ComputedRef, Ref } from 'vue'
-import type { NotificationEmailSendTime } from '~/services/notificationsService'
 import type { UseEmailDraftReturn, UseToastReturn } from '~/types/Composables'
 import type {
   EmailDraftChanges,
@@ -10,10 +9,9 @@ import type {
 } from '~/types/EmailDraft'
 import { computed, ref } from 'vue'
 import { useToast } from '~/composables/useToast'
-import { NotificationsService } from '~/services/notificationsService'
 
 /**
- * Follow an email the AI writes for a prospect, keep the owner's changes, then send it now or at the time proposed.
+ * Follow an email the AI writes for a prospect, keep the owner's changes, then send it now or at the time picked.
  * @param onWritingProgress - Called each time the text grows, for the page to keep its end in sight.
  * @returns The email as it stands, what is under way, and what can be done with it.
  */
@@ -31,10 +29,6 @@ export function useEmailDraft(onWritingProgress: () => void = (): void => {}): U
   const isDrafting: Ref<boolean> = ref(false)
   const hasWritingStarted: Ref<boolean> = ref(false)
   const isSending: Ref<boolean> = ref(false)
-  const isSchedulingEmail: Ref<boolean> = ref(false)
-  const isCheckingSendTime: Ref<boolean> = ref(false)
-  const sendTimeProposal: Ref<NotificationEmailSendTime | null> = ref(null)
-  const hasDismissedSendTimeProposal: Ref<boolean> = ref(false)
   const draftFailureMessage: Ref<string> = ref('')
   const sendFailureMessage: Ref<string> = ref('')
 
@@ -51,11 +45,7 @@ export function useEmailDraft(onWritingProgress: () => void = (): void => {}): U
 
   const canSend: ComputedRef<boolean> = computed(
     (): boolean =>
-      !isDrafting.value &&
-      !isSending.value &&
-      !isCheckingSendTime.value &&
-      subject.value.trim().length > 0 &&
-      body.value.trim().length > 0,
+      !isDrafting.value && !isSending.value && subject.value.trim().length > 0 && body.value.trim().length > 0,
   )
 
   const hasUnsavedChanges: ComputedRef<boolean> = computed(
@@ -81,8 +71,6 @@ export function useEmailDraft(onWritingProgress: () => void = (): void => {}): U
     hasWritingStarted.value = false
     draftFailureMessage.value = ''
     sendFailureMessage.value = ''
-    sendTimeProposal.value = null
-    hasDismissedSendTimeProposal.value = false
 
     try {
       await pendingChangesSave
@@ -155,56 +143,21 @@ export function useEmailDraft(onWritingProgress: () => void = (): void => {}): U
     draftFollowingController?.abort()
   }
 
-  /** Close the proposal of a later time: the next send leaves now. */
-  function dismissSendTimeProposal(): void {
-    sendTimeProposal.value = null
-    hasDismissedSendTimeProposal.value = true
-  }
-
   /**
-   * Send the email now when it is a good time or the proposal was closed, else propose the next morning first.
-   * @returns What left, or null when the proposal is shown or the email did not leave.
-   */
-  async function sendOrProposeLater(): Promise<string | null> {
-    if (!canSend.value) {
-      return null
-    }
-    if (hasDismissedSendTimeProposal.value) {
-      return send(null)
-    }
-
-    isCheckingSendTime.value = true
-    sendFailureMessage.value = ''
-    const sendTime: NotificationEmailSendTime | null = await NotificationsService.getEmailSendTime().catch(
-      (): null => null,
-    )
-    isCheckingSendTime.value = false
-
-    if (sendTime?.suggested_send_at) {
-      sendTimeProposal.value = sendTime
-      return null
-    }
-
-    return send(null)
-  }
-
-  /**
-   * Send the email as it stands in the fields, now or at the accepted time.
-   * @param sendAt - When to send it (the time the API proposed), null to send it now.
+   * Send the email as it stands in the fields, now or at the time picked.
+   * @param sendAt - When to send it (the morning the API gave), null to send it now.
    * @returns What left, or when it will, null when it did not leave (the reason is shown).
    */
   async function send(sendAt: string | null): Promise<string | null> {
     const source: EmailDraftSource | null = followedSource
-    if (source === null || isSending.value) {
+    if (source === null || !canSend.value) {
       return null
     }
 
     isSending.value = true
-    isSchedulingEmail.value = sendAt !== null
     sendFailureMessage.value = ''
     try {
       const sentLabel: string = await source.send({ subject: subject.value.trim(), body: body.value.trim() }, sendAt)
-      sendTimeProposal.value = null
       shownDraftSource = null
       return sentLabel
     } catch (error: unknown) {
@@ -212,7 +165,6 @@ export function useEmailDraft(onWritingProgress: () => void = (): void => {}): U
       return null
     } finally {
       isSending.value = false
-      isSchedulingEmail.value = false
     }
   }
 
@@ -242,17 +194,12 @@ export function useEmailDraft(onWritingProgress: () => void = (): void => {}): U
     isDrafting,
     hasWritingStarted,
     isSending,
-    isSchedulingEmail,
-    isCheckingSendTime,
-    sendTimeProposal,
     draftFailureMessage,
     sendFailureMessage,
     canSend,
     followEmail,
     rewriteEmail,
     saveChangesAndStopFollowing,
-    sendOrProposeLater,
     send,
-    dismissSendTimeProposal,
   }
 }

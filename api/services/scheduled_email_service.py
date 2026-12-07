@@ -292,6 +292,29 @@ class ScheduledEmailService:
         minutes: str = f"{local_time.minute:02d}" if local_time.minute else ""
         return f"{weekday} {FrenchDateFormatter.day_month(local_time)} à {local_time.hour} h {minutes}".rstrip()
 
+    @staticmethod
+    def build_relative_send_time_label(send_at: datetime, now: datetime) -> str:
+        """
+        A send time a few days away at most, relative to today, on the clock of France.
+
+        Args:
+            send_at: The time, naive UTC.
+            now: The current time, naive UTC.
+
+        Returns:
+            « aujourd’hui à 9 h », « demain à 9 h », else the weekday (« lundi à 9 h »).
+        """
+        local_time: datetime = send_at.replace(tzinfo=UTC).astimezone(ZoneInfo(SENDER_TIMEZONE))
+        local_now: datetime = now.replace(tzinfo=UTC).astimezone(ZoneInfo(SENDER_TIMEZONE))
+        days_away: int = (local_time.date() - local_now.date()).days
+        day: str = FrenchDateFormatter.WEEKDAYS[local_time.weekday()]
+        if days_away <= 0:
+            day = "aujourd’hui"
+        elif days_away == 1:
+            day = "demain"
+        minutes: str = f"{local_time.minute:02d}" if local_time.minute else ""
+        return f"{day} à {local_time.hour} h {minutes}".rstrip()
+
     def update(
         self,
         db: Session,

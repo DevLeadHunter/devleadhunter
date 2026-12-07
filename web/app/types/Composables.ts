@@ -1,5 +1,4 @@
 import type { ComponentPublicInstance, ComputedRef, MaybeRefOrGetter, Ref, StyleValue } from 'vue'
-import type { NotificationEmailSendTime } from '~/services/notificationsService'
 import type { LoginCredentials, SignupPayload, User } from '~/types'
 import type { AtelierSheetSize, AtelierTool } from '~/types/AtelierToolSheet'
 import type { EmailDraftSource } from '~/types/EmailDraft'
@@ -29,6 +28,8 @@ export type UseCopyToClipboardReturn = {
 export type UseDashboardScrollReturn = {
   scrollToTop: (behavior?: ScrollBehavior) => void
   scrollToBottom: (behavior?: ScrollBehavior) => void
+  isReturnThroughHistory: () => boolean
+  placeScrollFromPage: () => void
 }
 
 export type UseDesktopRuntimeReturn = {
@@ -198,18 +199,13 @@ export type UseEmailDraftReturn = {
   isDrafting: Ref<boolean>
   hasWritingStarted: Ref<boolean>
   isSending: Ref<boolean>
-  isSchedulingEmail: Ref<boolean>
-  isCheckingSendTime: Ref<boolean>
-  sendTimeProposal: Ref<NotificationEmailSendTime | null>
   draftFailureMessage: Ref<string>
   sendFailureMessage: Ref<string>
   canSend: ComputedRef<boolean>
   followEmail: (source: EmailDraftSource) => Promise<void>
   rewriteEmail: () => Promise<void>
   saveChangesAndStopFollowing: () => void
-  sendOrProposeLater: () => Promise<string | null>
   send: (sendAt: string | null) => Promise<string | null>
-  dismissSendTimeProposal: () => void
 }
 
 export type UseModuleNavigationReturn = {

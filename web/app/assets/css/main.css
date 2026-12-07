@@ -473,6 +473,55 @@ html {
     color: var(--app-ink);
   }
 
+  .app-screen {
+    @apply mx-auto flex min-h-full w-full max-w-xl flex-col gap-4;
+  }
+
+  .app-screen-title {
+    @apply text-2xl leading-tight font-semibold tracking-[-0.02em] text-balance;
+    font-family: var(--app-font-ui);
+    color: var(--app-ink);
+  }
+
+  .app-screen-sub {
+    @apply text-[0.9375rem] leading-normal;
+    color: var(--app-ink-soft);
+  }
+
+  .app-screen-label {
+    @apply mt-4 -mb-1 text-xs font-medium tracking-[0.1em] uppercase;
+    font-family: var(--app-font-mono);
+    color: var(--app-ink-soft);
+  }
+
+  .app-screen-back {
+    @apply -ml-2 inline-flex min-h-11 cursor-pointer items-center gap-1 self-start pr-2 pl-0.5 text-[0.9375rem] font-medium;
+    color: var(--app-ink-soft);
+    transition: color 0.2s ease;
+  }
+
+  .app-screen-back:hover {
+    color: var(--app-ink);
+  }
+
+  .app-btn-lg {
+    @apply h-13 min-h-13 w-full px-6 text-base font-semibold;
+  }
+
+  .app-link-quiet {
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center self-center px-3 text-[0.9375rem] underline underline-offset-4;
+    color: var(--app-ink-soft);
+    transition: color 0.2s ease;
+  }
+
+  .app-link-quiet:not(:disabled):hover {
+    color: var(--app-ink);
+  }
+
+  .app-link-quiet:disabled {
+    @apply cursor-not-allowed opacity-50;
+  }
+
   /* Status pill */
   .app-badge {
     @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium;

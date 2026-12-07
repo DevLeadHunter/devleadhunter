@@ -40,12 +40,14 @@ chargement est écarté (raison visible sur la page Modules) et le cœur tourne 
   (`services/prospect_email_writer.py`, `NOTIFICATION_EMAIL_MODEL`) ; le module envoie, avec ses propres règles.
   Un cas qui porte un `problem_view` est aussi photographié sur la page que le module construit pour montrer son
   problème (`notification_problem_page`, par exemple les liens cachés d'un site piraté, montrés dans un cadre) : le
-  cœur la dépose dans le bucket le temps de la photo, puis l'efface. Un module retrouve cette photo pour la montrer
-  ailleurs avec `notification_detail_service.latest_problem_photograph` (la page envoyée au prospect) : la plus récente
-  de celles de ses notifications et de sa propre page du cas. Cette page (la fiche d'un site) obtient ses photos par
-  `case_screenshots_service.page_screenshots` (même prise de vue, `services/case_screenshots_service.py`) : gardées dans
-  `module_case_screenshots`, dossier `images/cases/{module}/{utilisateur}`, reprises au bout de sept jours ou quand le
-  site ou son problème change, effacées après 90 jours sans ouverture. Le mail écrit
+  cœur la dépose dans le bucket le temps de la photo, puis l'efface. Un cas n'a qu'un jeu de photos, gardé dans
+  `module_case_screenshots` (dossier `images/cases/{module}/{utilisateur}`, `services/case_screenshots_service.py`) :
+  ses notifications et la page du module (la fiche d'un site, `case_screenshots_service.page_screenshots`) montrent ce
+  même jeu, avec le moment de la prise (`taken_at`). Il est pris quand le cas est signalé ou ouvert pour la première
+  fois, repris seulement quand le site ou son problème change, effacé après 90 jours sans ouverture ; les
+  notifications d'avant cette règle gardent les photos prises pour elles. Un module retrouve la photo du problème avec
+  `notification_detail_service.latest_problem_photograph` (la page envoyée au prospect), ou la fait prendre sur-le-champ
+  avec `case_screenshots_service.problem_photograph_now` avant d'envoyer un mail qui promet cette preuve. Le mail écrit
   pour un cas est gardé sur la notification (`notifications.email_drafts`) jusqu'à son envoi ; Claude l'écrit en tâche
   de fond, qu'un volet fermé n'arrête pas. Un mail programmé pour plus tard passe par les envois programmés du cœur
   (`scheduled_emails`, `kind = notification_email`), qui le confient au module à l'heure dite.
@@ -55,10 +57,14 @@ chargement est écarté (raison visible sur la page Modules) et le cœur tourne 
   propres règles ou refuse par `ModuleEmailRefusal` (l'envoi passe en échec avec sa raison).
   `pending_module_email` dit si un mail attend encore son heure, `send_time_label` écrit l'heure en mots
   (« lundi 30 novembre à 9 h »). Un flux `text/event-stream` se fabrique avec `core/server_sent_events.py`.
-- Assistant d'un module (`services/module_assistant_engine.py`) : un outil peut rendre `email_review`
-  (`AssistantEmailReview` : `label`, `record_ids`), des mails que la page fait écrire et relire un par un avant tout
-  envoi ; la réponse porte alors `email_review` à la place des cartes. `AssistantArgumentReader.whole_numbers` lit une
-  liste d'identifiants donnée par le modèle.
+- Assistant d'un module (`services/module_assistant_engine.py`) : un outil rend ses premières lignes (`rows`, des
+  `AssistantRow` : `title`, `fact`, `to`, la page qu'ouvre la ligne), `rest_label` (« et 7 autres ») et `action`
+  (`AssistantAction` : `label`, `to`), le bouton qui continue sur une page du module (« Écrire les mails de ces 4
+  sites ») ; la réponse prend ceux du dernier outil qui a rendu des lignes, et le chat du cœur les dessine de la même
+  façon pour tous les modules. Un outil peut aussi rendre `email_review` (`AssistantEmailReview` : `label`,
+  `record_ids`), des mails que la page fait écrire et relire un par un avant tout envoi ; la réponse porte alors
+  `email_review` à la place des cartes. `AssistantArgumentReader.whole_numbers` lit une liste d'identifiants donnée
+  par le modèle.
 - `api/core/product_modules/registry.py` : découverte par entry point `devleadhunter.product_modules`.
 - `api/services/product_module_service.py` : interrupteurs ; `api/services/campaign_offers.py` : les offres vues par
   le moteur de campagnes ; `api/services/product_module_loop_supervisor.py` : tâches de fond.
@@ -107,8 +113,18 @@ import Base`…) : il tourne toujours avec la racine `api/` du cœur dans le `sy
   raison en français.
   `DELETE …/scheduled-email` → 204 : annule l'envoi programmé, le cas propose de nouveau son mail tel qu'il a été
   gardé ; 409 si aucun mail n'est programmé, ou s'il part ou est déjà parti.
-- `GET /api/v1/notifications/email-send-time` → `{ suggested_send_at, suggested_label }` : le prochain matin à 9 h
-  (heure de Paris) entre 20 h et 9 h, le dimanche ou un jour férié, sinon les deux à `null`.
+- `GET /api/v1/notifications/email-send-time` → `{ suggested_send_at, suggested_label, morning_send_at,
+  morning_label }` : `suggested_*` est le prochain matin à 9 h (heure de Paris) entre 20 h et 9 h, le dimanche ou un
+  jour férié, sinon les deux à `null` ; `morning_*` est toujours le prochain matin à 9 h d'un jour où les mails se
+  lisent, et son libellé (« demain à 9 h »).
+- Conversations avec l'assistant d'un module, gardées par le cœur (`models/module_assistant_conversation.py`) :
+  `GET /api/v1/module-assistant/{module_key}/conversations?q=` → `{ groups: [{ label, conversations: [{ id, title
+  }] }] }`, par jour (« Aujourd’hui », « Samedi 5 décembre », « La semaine dernière », « Novembre 2026 »), la plus
+  récente d'abord ; `q` cherche dans les questions, les réponses et les lignes qu'elles ont listées, sans compter les
+  accents ni les majuscules. `GET …/conversations/{id}` → `{ id, title, exchanges: [{ question, answer }] }` (404
+  pour la conversation d'un autre). `POST …/conversations`, corps `{ question, answer }` (la réponse telle que le
+  module l'a donnée, ses cartes comprises) → 201 et la conversation ; `POST …/conversations/{id}/exchanges` ajoute un
+  échange. 413 quand une réponse ou une conversation est trop lourde.
 - `?module_key=` sur `GET /api/v1/campaigns` (liste et `upcoming_sends_7d`), `/campaigns/forecast`,
   `/campaigns/prospect-memberships` et `/campaigns/results/benchmarks` : les campagnes du module nommé, toutes sans.
   Chaque campagne renvoie son `module_key` ; `POST /campaigns` prend le `module_key` du module ouvert.
@@ -140,13 +156,22 @@ entre fichiers du module passent en **relatif**. Chaque layer déclare ses propr
 préfixes que le cœur : `ui/` donne `Ui…`, le reste sans préfixe) et un plugin qui inscrit le module dans les registres
 du cœur. Jamais de fichier de layer au même chemin qu'un fichier du cœur : l'un masque l'autre.
 
-L'assistant d'un module se monte avec `UiModuleAssistantChat` : le module dessine ses fiches par le slot `card`, et
-la relecture des mails qu'un outil a préparés par le slot `email-review` (`emailReview`, `exchangeId`).
+L'assistant d'un module se monte avec `UiModuleAssistantChat`, `conversation-key` étant la clé du module : le chat
+garde ses conversations par le cœur (liste par jour, recherche, « Nouvelle »), dessine les lignes et le bouton d'une
+réponse (`rows`, `rest_label`, `action`), et s'ouvre sur sa dernière question ; au retour par l'historique, il rend
+la place laissée, sauf si un échange s'est ajouté entre-temps (la fin d'une série de mails). Le module dessine ses fiches par le slot `card`, et la relecture des mails qu'un outil a
+préparés par le slot `email-review` (`emailReview`, `exchangeId`).
+
+Pièces partagées : `UiRecordRow` et `UiRecordRowGroup` (une ligne = un nom et un fait, la même dans toutes les listes),
+`UiEmailSendChoice` (« Programmer pour demain à 9 h », puis « Envoyer maintenant »). Le dashboard défile dans le
+`<main>` de son layout : le plugin `dashboard-scroll-memory.client.ts` garde la place de chaque page dans l'historique
+et la rend au retour ; une page qui place elle-même son défilement le dit par `useDashboardScroll().placeScrollFromPage()`.
 
 Un mail écrit par l'IA se suit avec le composable `useEmailDraft` : écriture en direct, retouches gardées, « Réécrire »,
-envoi maintenant ou proposé au lendemain 9 h. Il prend une `EmailDraftSource` (`types/EmailDraft.ts`) qui dit où le
-mail s'écrit, se garde et part : `NotificationsService.caseEmailSource` pour le cas d'une notification, la source du
-module pour sa propre page (la fiche d'un site d'Entretien de sites).
+envoi maintenant ou au matin choisi (`send(sendAt)`). Il prend une `EmailDraftSource` (`types/EmailDraft.ts`) qui dit
+où le mail s'écrit, se garde et part : `NotificationsService.caseEmailSource` pour le cas d'une notification, la source
+du module pour sa propre page (la fiche d'un site d'Entretien de sites). Le mail d'une notification est gardé sur la
+notification, celui de la fiche sur le site : deux brouillons distincts pour le même site.
 
 `DLH_PRODUCT_MODULES_DISABLED=1` construit une application sans aucun layer, le cœur seul : c'est la preuve que le
 cœur ne dépend d'aucun fichier de module.
