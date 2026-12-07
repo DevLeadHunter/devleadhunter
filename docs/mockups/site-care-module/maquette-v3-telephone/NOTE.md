@@ -27,9 +27,11 @@ Léo, le 7 décembre : il n'utilise plus que ce module, seulement sur son iPhone
 Barre du bas : **Accueil · À contacter · Assistant (bouton orange) · Contactés · Notifications**. Aujourd'hui : Mes prospects · Veille · Assistant · Clients en suivi · Notifications.
 
 - **Accueil** : la phrase de la nuit, puis trois blocs (Sites piratés, Sites pas à jour, Contactés) avec leur chiffre et leurs trois derniers. Un bouton : « Écrire aux 10 plus récents ».
-- **À contacter** : le sélecteur de l'iPhone avec les chiffres, la phrase qui suit le filtre, les cartes par jour de découverte, « Écrire aux 10 premiers ». Tout en bas, une ligne discrète vers les sites mis de côté.
+- **À contacter** : le sélecteur de l'iPhone avec les chiffres, « Écrire aux 10 premiers », puis les sites par jour de découverte, deux lignes chacun (ce qui a été vu, puis l'entreprise et sa ville). Tout en bas, une ligne discrète vers les sites mis de côté.
 - **La fiche** : la preuve d'abord, puis le prix, l'adresse, le site. Le bouton « Écrire le mail » reste collé en bas. Puis le mail, « Programmer pour demain à 9 h » ou « Envoyer maintenant ».
-- **Dix mails à la suite** : un mail à la fois, avec la preuve au-dessus. « Valider », « Pas comme ça » (une remarque, il est réécrit), « Ne pas écrire à ce site ». Puis un seul envoi pour tous.
+- **Dix mails à la suite** : un mail à la fois, sous le nom de l'entreprise et la mention « La photo de la preuve est sur sa page ». « Valider », « Pas comme ça » (une remarque, il est réécrit), « Ne pas écrire à ce site ». Puis un seul envoi pour tous.
+
+**Deuxième passe du 7 décembre** (Léo : « l'état actuel, niveau UX, est impeccable ? aéré, épuré, pas trop d'informations d'un coup ? ») : non, six défauts corrigés. Une seule forme de liste partout (lignes de deux lignes dans un bloc, sans chevron) ; dans « À contacter », plus de prix, d'étiquette ni de « Aussi : … » par site, plus de phrase de comptage ; sur la fiche, plus de phrase d'explication ni de cadres gris ; dans les mails à la suite, la preuve réduite à une mention ; dans « Contactés », la ligne ne répète plus le titre de son groupe ; dans l'assistant, un seul accès à l'historique. Ce qui a quitté la liste (prix, autres soucis, technologie en étiquette) reste sur la fiche.
 - **Contactés** : programmés, ont ouvert le lien, reçu, adresse en erreur. Une fiche avec le fil des événements et le mail parti ; « Écrire une relance ».
 - **Assistant** : suggestions, reprises, historique. « Écris à 10 sites piratés » mène aux dix mails à relire, puis revient dans la conversation.
 

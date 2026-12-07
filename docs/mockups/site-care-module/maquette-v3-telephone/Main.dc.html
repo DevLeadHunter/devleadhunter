@@ -66,12 +66,9 @@ body{margin:0}
 .card{display:flex;flex-direction:column;gap:4px;width:100%;padding:16px;border:1px solid var(--line);border-radius:16px;background:var(--surface);text-align:left}
 button.card{cursor:pointer}
 .tags{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:6px}
-.card.dense{gap:2px;padding:14px 16px}
-.bizrow{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
-.bizrow .meta{min-width:0}
-.cprice{flex:none;font-size:15px;font-weight:600}
-.meta b{color:var(--ink);font-weight:500}
-.meta.small{font-size:13px}
+.labelrow{display:flex;align-items:center;justify-content:space-between;margin:6px 0 -6px}
+.labelrow .slabel{margin:0}
+.more{min-height:44px;margin:-14px 0;padding:0 0 0 12px;border:0;background:transparent;color:var(--soft);font-size:13px;font-weight:500;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .tag{display:inline-flex;align-items:center;gap:6px;padding:4px 12px 4px 10px;border-radius:999px;font-size:13px;font-weight:500;white-space:nowrap}
 .tag.red{background:var(--red-soft);color:var(--red)}
 .tag.amber{background:var(--amber-soft);color:var(--amber)}
@@ -94,14 +91,7 @@ button.card{cursor:pointer}
 .pline{display:flex;flex-direction:column;gap:1px;padding:8px 12px;border-top:1px solid #eee;font-size:13px}
 .pline mark{align-self:flex-start;padding:0 4px;border-radius:3px;background:var(--mark);color:#1d1a14;font-weight:600}
 .pline span{font-size:12px;color:#6a6356;overflow-wrap:anywhere}
-.cap{margin:8px 0 0;font-size:12px;font-weight:500;color:var(--red)}
-.shots{display:flex;align-items:flex-start;gap:12px;margin-top:12px}
-.shot{display:flex;flex-direction:column;gap:6px;min-width:0;font-size:11px;color:var(--soft)}
-.shot.wide{flex:0 0 150px}.shot.tall{flex:0 0 50px}
-.skel{display:flex;flex-direction:column;gap:5px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--surface2)}
-.shot.wide .skel{aspect-ratio:1350/860}.shot.tall .skel{aspect-ratio:412/840}
-.skel i{display:block;height:6px;border-radius:3px;background:var(--line)}
-.skel i.h{height:22px}.skel i.w60{width:60%}.skel i.w40{width:40%}
+.cap{margin:8px 0 0;font-size:13px;color:var(--soft)}
 .fact{display:flex;align-items:center;gap:14px;min-height:60px;padding:10px 0;border-top:1px solid var(--line)}
 .fact.first{border-top:0;padding-top:0}.fact.last{padding-bottom:0}
 .ftext{flex:1;min-width:0}
@@ -268,28 +258,26 @@ button.card{cursor:pointer}
 </select>
 <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
 </label>
-<p class="sub" style="margin: 0">{{listLine}}</p>
 <sc-if value="{{canStartSeries}}" hint-placeholder-val="{{true}}">
 <button class="btn primary large" type="button" onClick="{{startListSeries}}">{{seriesLabel}}</button>
 </sc-if>
 <sc-for list="{{days}}" as="day" hint-placeholder-count="2">
 <p class="slabel">{{day.label}}</p>
-<sc-for list="{{day.sites}}" as="site" hint-placeholder-count="2">
-<button class="card dense" type="button" onClick="{{site.open}}">
-<span class="tags"><span class="{{site.tagCls}}"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="{{site.tagIcon}}"></path></svg>{{site.kindLabel}}</span><sc-if value="{{site.hasTech}}" hint-placeholder-val="{{false}}"><span class="chip">{{site.tech}}</span></sc-if></span>
-<span class="ctitle">{{site.sentence}}</span>
-<span class="bizrow"><span class="meta"><b>{{site.name}}</b> · {{site.city}}</span><b class="cprice">{{site.price}}</b></span>
-<sc-if value="{{site.hasAlso}}" hint-placeholder-val="{{true}}"><span class="meta small">{{site.also}}</span></sc-if>
+<section class="group">
+<sc-for list="{{day.sites}}" as="site" hint-placeholder-count="3">
+<button class="{{site.rowCls}}" type="button" onClick="{{site.open}}">
+<span class="{{site.tileCls}}" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="{{site.tagIcon}}"></path></svg></span>
+<span class="rtext"><b>{{site.title}}</b><span>{{site.who}}</span></span>
 </button>
 </sc-for>
+</section>
 </sc-for>
 <sc-if value="{{hasMore}}" hint-placeholder-val="{{true}}">
-<p class="sub" style="margin: 0; text-align: center">{{moreLine}}</p>
 <button class="btn secondary" type="button" onClick="{{showMore}}">Afficher plus</button>
 </sc-if>
 <button class="aside" type="button" onClick="{{goAside}}">
 <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h18a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4"/></svg>
-<span>2 350 sites mis de côté : sans adresse e-mail, illisibles ou sans souci.</span>
+<span>2 350 sites mis de côté</span>
 <svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
 </button>
 </div>
@@ -316,12 +304,7 @@ button.card{cursor:pointer}
 </sc-for>
 </div>
 <p class="cap">{{sheet.proofCaption}}</p>
-<span class="meta" style="font-size: 13px">Une seule photo par site : la même sur cette fiche, dans la notification et sur la page que le mail donne à ouvrir.</span>
 </sc-if>
-<div class="shots" aria-hidden="true">
-<div class="shot wide"><div class="skel"><i class="h"></i><i></i><i class="w60"></i><i class="w40"></i></div>Sur ordinateur</div>
-<div class="shot tall"><div class="skel"><i class="h"></i><i></i><i class="w60"></i></div>Sur téléphone</div>
-</div>
 </section>
 <section class="card">
 <div class="fact first"><span class="ftext"><span>À proposer</span><b>{{sheet.offer}}</b></span><span class="fprice">{{sheet.price}}</span></div>
@@ -379,16 +362,9 @@ button.card{cursor:pointer}
 </div>
 <div class="track" role="img" aria-label="{{series.countLabel}}"><div class="fill" style="width: {{series.progress}}"></div></div>
 <section class="card">
-<span class="lead bare"><span class="init" aria-hidden="true">{{series.initials}}</span><span class="who"><b>{{series.name}}</b><span>{{series.place}}</span></span><span class="price"><b>{{series.price}}</b><span>à proposer</span></span></span>
-<span class="tags" style="margin: 12px 0 0"><span class="{{series.tagCls}}"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="{{series.tagIcon}}"></path></svg>{{series.kindLabel}}</span></span>
+<span class="lead bare"><span class="init" aria-hidden="true">{{series.initials}}</span><span class="who"><b>{{series.name}}</b><span>{{series.title}}</span></span></span>
 <sc-if value="{{series.hasProof}}" hint-placeholder-val="{{true}}">
-<div class="proof" role="img" aria-label="Photo de la preuve du piratage">
-<div class="pbar">{{series.proofTitle}}</div>
-<sc-for list="{{series.proofLines}}" as="line" hint-placeholder-count="2">
-<div class="pline"><mark>{{line.text}}</mark><span>{{line.where}}</span></div>
-</sc-for>
-</div>
-<div class="proofline"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Cette photo est déjà sur sa page.</div>
+<div class="proofline"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>La photo de la preuve est sur sa page.</div>
 </sc-if>
 </section>
 <section class="card">
@@ -450,7 +426,6 @@ button.card{cursor:pointer}
 <button class="{{row.cls}}" type="button" onClick="{{row.open}}">
 <span class="{{row.tileCls}}" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="{{row.icon}}"></path></svg></span>
 <span class="rtext"><b>{{row.title}}</b><span>{{row.line}}</span></span>
-<svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
 </button>
 </sc-for>
 </section>
@@ -476,10 +451,7 @@ button.card{cursor:pointer}
 
 <sc-if value="{{isAssistant}}" hint-placeholder-val="{{false}}">
 <div class="page">
-<div class="headrow">
 <h1 class="title">Assistant</h1>
-<button class="iconbtn" type="button" aria-label="Toutes les conversations" onClick="{{goHistory}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5M12 7v5l4 2"/></svg></button>
-</div>
 <p class="slabel">Suggestions</p>
 <div class="ideas">
 <sc-for list="{{ideas}}" as="idea" hint-placeholder-count="4">
@@ -490,16 +462,14 @@ button.card{cursor:pointer}
 </button>
 </sc-for>
 </div>
-<p class="slabel">Reprendre une conversation</p>
+<div class="labelrow"><p class="slabel">Reprendre</p><button class="more" type="button" onClick="{{goHistory}}">Tout voir</button></div>
 <section class="group">
 <sc-for list="{{recentConvos}}" as="row" hint-placeholder-count="3">
 <button class="{{row.cls}}" type="button" onClick="{{row.open}}">
 <span class="rtext"><b>{{row.title}}</b><span>{{row.line}}</span></span>
-<svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
 </button>
 </sc-for>
 </section>
-<button class="quiet" type="button" onClick="{{goHistory}}">Toutes les conversations</button>
 </div>
 </sc-if>
 
@@ -565,7 +535,6 @@ button.card{cursor:pointer}
 <sc-for list="{{grp.rows}}" as="row" hint-placeholder-count="2">
 <button class="{{row.cls}}" type="button" onClick="{{row.open}}">
 <span class="rtext"><b>{{row.title}}</b><span>{{row.line}}</span></span>
-<svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
 </button>
 </sc-for>
 </section>
@@ -648,6 +617,15 @@ class Component extends DCLogic {
   dayLabels() { return this.props.start === 'quiet' ? ['Dimanche 6 décembre', 'Samedi 5 décembre', 'Vendredi 4 décembre', 'Jeudi 3 décembre'] : ['Cette nuit', 'Dimanche 6 décembre', 'Samedi 5 décembre', 'Vendredi 4 décembre']; }
   dayShort() { return ['Cette nuit', 'Dimanche', 'Samedi', 'Vendredi']; }
 
+  shortTitles() {
+    return {
+      guevel: 'PHP 7.4, sans correctif depuis 2022', armor: 'WordPress 6.4, deux ans de retard', riou: 'PHP 8.0, sans correctif depuis 2023',
+      dupre: 'PHP 8.2, correctifs arrêtés fin décembre', salaun: 'PHP 5.6, sans correctif depuis 2018', keraval: 'WordPress 6.5, 18 mois de retard',
+      perrin: 'Pas de cadenas, « Non sécurisé »', lebrun: 'PHP 7.4, sans correctif depuis 2022', roy: 'WordPress 6.3, deux ans et demi de retard',
+      nicolas: 'PHP 7.2, sans correctif depuis 2020', lecomte: 'WordPress 6.6, un an de retard'
+    };
+  }
+
   sites() {
     const h = (id, name, trade, city, sentence, also, price, day, proof, kinds) => ({ id, name, trade, city, kind: 'hack', kindLabel: 'Site piraté', tone: 'red', tech: '', sentence, also, price, day, proof, kinds: ['hack'].concat(kinds) });
     const o = (id, name, trade, city, kind, tech, sentence, also, day, kinds) => ({ id, name, trade, city, kind, kindLabel: kind === 'risk' ? 'Version à risque' : kind === 'late' ? 'Mise à jour en retard' : 'Sécurité', tone: kind === 'security' ? 'red' : 'amber', tech, sentence, also, price: kind === 'security' ? '90 €' : '190 €', day, proof: '', kinds: [kind].concat(kinds) });
@@ -675,23 +653,23 @@ class Component extends DCLogic {
       o('roy', 'Cave du Roy', 'Caviste', 'Vitré', 'late', 'WordPress 6.3', 'Deux ans et demi de mises à jour en retard', 'Aussi : site daté', 3, ['dated']),
       o('nicolas', 'Peinture Nicolas', 'Peintre', 'Châteaubriant', 'risk', 'PHP 7.2', 'Plus de correctif de sécurité depuis novembre 2020', 'Aussi : e-mails', 3, ['mail']),
       o('lecomte', 'Toilettage Lecomte', 'Toiletteur', 'Avranches', 'late', 'WordPress 6.6', 'Un an de mises à jour en retard', '', 3, [])
-    ];
+    ].map((site) => Object.assign(site, { title: this.shortTitles()[site.id] || site.sentence }));
   }
 
   contacted() {
-    const c = (id, name, trade, city, status, line) => ({ id, name, trade, city, status, line });
+    const c = (id, name, trade, city, status, line, short) => ({ id, name, trade, city, status, line, short });
     return [
-      c('c1', 'Restaurant Le Vieux Port', 'Restaurant', 'Laval', 'clicked', 'A ouvert le lien samedi à 12 h 49'),
-      c('c2', 'Ébénisterie Caradec', 'Ébéniste', 'Quimper', 'clicked', 'A ouvert le lien samedi à 10 h 12, deux fois'),
-      c('c3', 'Pressing du Marché', 'Pressing', 'Rennes', 'clicked', 'A ouvert le lien jeudi à 18 h 30'),
-      c('c4', 'Chambres d’hôtes La Glycine', 'Chambres d’hôtes', 'Dinard', 'clicked', 'A ouvert le lien jeudi à 11 h 05'),
-      c('c5', 'Carrosserie Jouan', 'Carrossier', 'Ploërmel', 'delivered', 'Reçu samedi à 9 h 00'),
-      c('c6', 'Boucherie Rolland', 'Boucherie', 'Josselin', 'delivered', 'Reçu samedi à 9 h 00'),
-      c('c7', 'Taxi Le Meur', 'Taxi', 'Pontivy', 'delivered', 'Reçu samedi à 9 h 00'),
-      c('c8', 'Serrurerie Guillou', 'Serrurier', 'Brest', 'delivered', 'Reçu jeudi à 9 h 00'),
-      c('c9', 'Pépinières Corre', 'Pépiniériste', 'Landerneau', 'delivered', 'Reçu jeudi à 9 h 00'),
-      c('c10', 'Imprimerie Nédélec', 'Imprimeur', 'Douarnenez', 'bounced', 'Adresse en erreur : le mail n’est pas arrivé'),
-      c('c11', 'Poterie du Bourg', 'Potier', 'Locronan', 'bounced', 'Adresse en erreur : le mail n’est pas arrivé')
+      c('c1', 'Restaurant Le Vieux Port', 'Restaurant', 'Laval', 'clicked', 'A ouvert le lien samedi à 12 h 49', 'Samedi à 12 h 49'),
+      c('c2', 'Ébénisterie Caradec', 'Ébéniste', 'Quimper', 'clicked', 'A ouvert le lien samedi à 10 h 12', 'Samedi à 10 h 12, deux fois'),
+      c('c3', 'Pressing du Marché', 'Pressing', 'Rennes', 'clicked', 'A ouvert le lien jeudi à 18 h 30', 'Jeudi à 18 h 30'),
+      c('c4', 'Chambres d’hôtes La Glycine', 'Chambres d’hôtes', 'Dinard', 'clicked', 'A ouvert le lien jeudi à 11 h 05', 'Jeudi à 11 h 05'),
+      c('c5', 'Carrosserie Jouan', 'Carrossier', 'Ploërmel', 'delivered', 'Reçu samedi à 9 h', 'Samedi à 9 h'),
+      c('c6', 'Boucherie Rolland', 'Boucherie', 'Josselin', 'delivered', 'Reçu samedi à 9 h', 'Samedi à 9 h'),
+      c('c7', 'Taxi Le Meur', 'Taxi', 'Pontivy', 'delivered', 'Reçu samedi à 9 h', 'Samedi à 9 h'),
+      c('c8', 'Serrurerie Guillou', 'Serrurier', 'Brest', 'delivered', 'Reçu jeudi à 9 h', 'Jeudi à 9 h'),
+      c('c9', 'Pépinières Corre', 'Pépiniériste', 'Landerneau', 'delivered', 'Reçu jeudi à 9 h', 'Jeudi à 9 h'),
+      c('c10', 'Imprimerie Nédélec', 'Imprimeur', 'Douarnenez', 'bounced', 'Adresse en erreur', 'Le mail n’est pas arrivé'),
+      c('c11', 'Poterie du Bourg', 'Potier', 'Locronan', 'bounced', 'Adresse en erreur', 'Le mail n’est pas arrivé')
     ];
   }
 
@@ -708,7 +686,7 @@ class Component extends DCLogic {
   scripts() {
     return {
       write10: { tone: 'red', icon: 'hack', question: 'Écris à 10 sites piratés', text: 'Voici les 10 sites piratés les plus récents, tous avec une adresse e-mail. La photo de la preuve est déjà sur la page de chacun.', sites: 'hack', rest: 'et 7 autres', next: [['go', 'Écrire les mails de ces 10 sites'], ['late', 'Et les sites pas à jour ?']] },
-      late: { tone: 'amber', icon: 'late', question: 'Les sites pas à jour trouvés cette semaine', text: '214 sites pas à jour trouvés depuis lundi dernier. PHP 7.4 revient le plus : 96 sites.', sites: 'outdated', rest: 'et 211 autres', next: [['golate', 'Écrire aux 10 premiers']] },
+      late: { tone: 'amber', icon: 'late', question: 'Les sites pas à jour de la semaine', text: '214 sites pas à jour trouvés depuis lundi dernier. PHP 7.4 revient le plus : 96 sites.', sites: 'outdated', rest: 'et 211 autres', next: [['golate', 'Écrire aux 10 premiers']] },
       opened: { tone: 'green', icon: 'mail', question: 'Qui a ouvert son mail ?', text: '4 prospects ont ouvert le lien, sur 24 mails partis. Aucun n’a encore répondu.', people: true, next: [['kinds', 'Combien de sites par type de souci ?']] },
       kinds: { tone: 'violet', icon: 'chart', question: 'Combien de sites par type de souci ?', text: '2 958 sites à contacter. La version à risque et les e-mails mal réglés reviennent le plus souvent.', barsTitle: 'Sites à contacter par type de souci', bars: [['E-mails', 1909], ['Version à risque', 1896], ['Dans Google', 1422], ['Sur téléphone', 1161], ['Mise à jour en retard', 854], ['Site piraté', 48]], next: [['write10', 'Écris à 10 sites piratés']] },
       noemail: { question: 'Les sites piratés sans adresse e-mail', text: '30 sites piratés n’ont pas d’adresse e-mail. Ils sont mis de côté : leur adresse est recherchée à chaque relecture.', next: [] },
@@ -776,7 +754,7 @@ class Component extends DCLogic {
   proofOf(site) {
     const host = this.slug(site) + '.example';
     const proofs = {
-      links: { title: 'Bloc caché dans la page d’accueil de ' + host, lines: [['casino en ligne fiable', 'lien vers casino-royal-77.example'], ['bahis siteleri', 'lien vers bahis-giris.example'], ['jeux d’argent bonus', 'lien vers bonus-slots.example']] },
+      links: { title: 'Bloc caché dans sa page d’accueil', lines: [['casino en ligne fiable', 'lien vers casino-royal-77.example'], ['bahis siteleri', 'lien vers bahis-giris.example'], ['jeux d’argent bonus', 'lien vers bonus-slots.example']] },
       google: { title: 'Ce que Google reçoit à la place de la page', lines: [['Replica watches outlet store', host + '/shop/9214.html'], ['Cheap jerseys wholesale', host + '/shop/1187.html'], ['Outlet online sale -70%', host + '/shop/5530.html']] },
       posts: { title: 'Articles publiés sur le site, sans lui', lines: [['Best online casino bonus 2026', 'publié le 28 novembre'], ['How to win at slots tonight', 'publié le 29 novembre'], ['Top betting sites reviewed', 'publié le 30 novembre']] },
       robots: { title: 'Dans son fichier robots.txt', lines: [['Sitemap: /sitemap-9214.xml', 'plan de site ajouté par un tiers'], ['Sitemap: /sitemap-9215.xml', 'plan de site ajouté par un tiers'], ['Sitemap: /sitemap-9216.xml', 'plan de site ajouté par un tiers']] }
@@ -811,7 +789,7 @@ class Component extends DCLogic {
 
   card(site, open) {
     const icons = this.icons();
-    return { name: site.name, city: site.city, initials: this.initials(site.name), place: site.trade + ' · ' + site.city, kindLabel: site.kindLabel, tagCls: 'tag ' + site.tone, tagIcon: icons[site.kind], tech: site.tech, hasTech: site.tech !== '', sentence: site.sentence, also: site.also, hasAlso: site.also !== '', price: site.price, open };
+    return { name: site.name, title: site.title, who: site.name + ' · ' + site.city, tileCls: 'tile ' + site.tone, initials: this.initials(site.name), place: site.trade + ' · ' + site.city, kindLabel: site.kindLabel, tagCls: 'tag ' + site.tone, tagIcon: icons[site.kind], tech: site.tech, hasTech: site.tech !== '', sentence: site.sentence, also: site.also, hasAlso: site.also !== '', price: site.price, open };
   }
 
   openSite(id, back) { return () => this.go({ screen: 'site', siteId: id, sentId: '', step: 'finding', back }); }
@@ -860,7 +838,7 @@ class Component extends DCLogic {
     const isQuietNight = this.props.start === 'quiet';
     const dayShort = isQuietNight ? ['Dimanche', 'Samedi', 'Vendredi', 'Jeudi'] : this.dayShort();
 
-    const homeRow = (site, back) => ({ title: site.kind === 'hack' ? site.sentence : site.tech + ' : ' + site.sentence.charAt(0).toLowerCase() + site.sentence.slice(1), line: site.name + ' · ' + site.city, when: dayShort[site.day], open: this.openSite(site.id, back) });
+    const homeRow = (site, back) => ({ title: site.title, line: site.name + ' · ' + site.city, when: dayShort[site.day], open: this.openSite(site.id, back) });
     const contacted = this.contacted();
     const waiting = (s.seriesDone ? seriesKept : []).concat(s.singles).map((id) => byId(id));
 
@@ -869,9 +847,8 @@ class Component extends DCLogic {
       return query === '' || (site.name + ' ' + site.city + ' ' + site.trade).toLowerCase().indexOf(query) >= 0;
     });
     const shownSites = listed.slice(0, s.shown);
-    const days = this.dayLabels().map((label, day) => ({ label, sites: shownSites.filter((site) => site.day === day).map((site) => this.card(site, this.openSite(site.id, 'list'))) })).filter((day) => day.sites.length > 0);
+    const days = this.dayLabels().map((label, day) => ({ label, sites: shownSites.filter((site) => site.day === day).map((site, index) => Object.assign(this.card(site, this.openSite(site.id, 'list')), { rowCls: index === 0 ? 'row first' : 'row' })) })).filter((day) => day.sites.length > 0);
     const totals = { all: allCount, hack: hackCount, outdated: 2426, risk: 1896, late: 854, security: 539, mail: 1909, mobile: 1161, contact: 728, dated: 731, google: 1422 };
-    const names = { all: 'sites à contacter', hack: 'sites piratés', outdated: 'sites pas à jour', risk: 'sites avec une version à risque', late: 'sites avec une mise à jour en retard', security: 'sites avec un souci de sécurité', mail: 'sites avec des e-mails mal réglés', mobile: 'sites mal affichés sur téléphone', contact: 'sites aux coordonnées à corriger', dated: 'sites datés', google: 'sites mal présentés dans Google' };
     const fmt = (count) => String(count).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
     const seriesSize = Math.min(10, listed.length);
 
@@ -887,7 +864,7 @@ class Component extends DCLogic {
       sheet = Object.assign(this.card(sheetSite, null), {
         isFinding: s.step === 'finding', isSentView: false, isMail: s.step === 'mail', isOutcome: s.step === 'sent',
         hasProof: proof !== null, proofTitle: proof ? proof.title : '', proofLines: proof ? proof.lines : [],
-        proofCaption: 'La preuve · photographiée ' + (isQuietNight ? ['dimanche à 23 h 41', 'samedi à 23 h 52', 'vendredi à 23 h 37', 'jeudi à 23 h 48'] : ['cette nuit à 2 h 14', 'dimanche à 23 h 41', 'samedi à 23 h 52', 'vendredi à 23 h 37'])[sheetSite.day],
+        proofCaption: 'Photographiée ' + (isQuietNight ? ['dimanche à 23 h 41', 'samedi à 23 h 52', 'vendredi à 23 h 37', 'jeudi à 23 h 48'] : ['cette nuit à 2 h 14', 'dimanche à 23 h 41', 'samedi à 23 h 52', 'vendredi à 23 h 37'])[sheetSite.day] + ' · déjà sur sa page',
         offer: sheetSite.kind === 'hack' ? (sheetSite.price === '390 €' ? 'Nettoyage, sécurisation et mise à jour' : 'Nettoyage et sécurisation') : sheetSite.kind === 'security' ? 'Pose du cadenas de sécurité' : 'Mise à jour du site',
         email: 'contact@' + this.slug(sheetSite) + '.example', domain: this.slug(sheetSite) + '.example',
         subject: mail.subject, body: mail.body,
@@ -912,7 +889,7 @@ class Component extends DCLogic {
       const timeline = [{ title: 'Mail envoyé', when: 'Samedi 5 décembre à 9 h 00', dotCls: 'dot on' }];
       if (isBounced) timeline.push({ title: 'Adresse en erreur', when: 'Le mail n’est pas arrivé. Le site est mis de côté le temps de trouver une autre adresse.', dotCls: 'dot' });
       else timeline.push({ title: 'Reçu', when: 'Samedi 5 décembre à 9 h 00', dotCls: 'dot on' });
-      if (isClicked) timeline.push({ title: 'Lien ouvert', when: sentSite.line.replace('A ouvert le lien ', '').replace(/^./, (letter) => letter.toUpperCase()), dotCls: 'dot on' });
+      if (isClicked) timeline.push({ title: 'Lien ouvert', when: sentSite.short, dotCls: 'dot on' });
       if (!isBounced) timeline.push({ title: 'Pas encore de réponse', when: 'Une réponse arrive ici et en notification.', dotCls: 'dot' });
       const sendFollowUp = (mode) => () => this.go({ step: 'sent', sendMode: mode, followed: s.followed.concat([sentSite.id]) });
       sheet = Object.assign(this.card(model, null), {
@@ -970,7 +947,7 @@ class Component extends DCLogic {
     const sentRow = (title, line, status, open, index) => ({ title, line, open, cls: index === 0 ? 'row first' : 'row', tileCls: 'tile ' + ({ clicked: 'green', delivered: 'neutral', bounced: 'red', waiting: 'amber' })[status], icon: ({ clicked: icons.link, delivered: icons.check, bounced: icons.cross, waiting: icons.clock })[status] });
     const sentGroupOf = (label, status, shownTotal) => {
       const rows = contacted.filter((row) => row.status === status);
-      return { label: label + ' · ' + shownTotal, rows: rows.map((row, index) => sentRow(row.name, (s.followed.indexOf(row.id) >= 0 ? 'Relancé · ' : '') + row.line, status, () => this.go({ screen: 'site', sentId: row.id, step: 'finding' }), index)), hasRest: shownTotal > rows.length, restLine: 'et ' + (shownTotal - rows.length) + ' autres' };
+      return { label: label + ' · ' + shownTotal, rows: rows.map((row, index) => sentRow(row.name, (s.followed.indexOf(row.id) >= 0 ? 'Relancé · ' : '') + row.short, status, () => this.go({ screen: 'site', sentId: row.id, step: 'finding' }), index)), hasRest: shownTotal > rows.length, restLine: 'et ' + (shownTotal - rows.length) + ' autres' };
     };
     let sentGroups = [];
     if (waiting.length > 0 && s.sentFilter === 'all') sentGroups.push({ label: (s.sendMode === 'now' ? 'Envoyés à l’instant' : 'Programmés') + ' · ' + waiting.length, rows: waiting.map((site, index) => sentRow(site.name, waitLabel, 'waiting', () => {}, index)).map((row) => Object.assign(row, { cls: row.cls + ' still' })), hasRest: false, restLine: '' });
@@ -1021,8 +998,8 @@ class Component extends DCLogic {
       setSentSelect: (element) => { this.sentSelect = element; if (element) element.value = s.sentFilter; },
       isHome: s.screen === 'home', isList: s.screen === 'list', isSite: isSiteScreen, isSeries: isSeriesScreen, isSent: s.screen === 'sent', isAside: s.screen === 'aside', isAssistant: s.screen === 'assistant', isThread: s.screen === 'thread', isHistory: s.screen === 'history',
       nightLine: isQuietNight ? 'La recherche de cette nuit n’a pas pu se faire. Elle reprend ce soir toute seule, rien à faire de votre côté.' : 'Cette nuit, 1 264 sites lus : 2 sites piratés et 31 sites pas à jour à contacter.',
-      hackCount: fmt(hackCount), hackLine: hackGone > 0 ? hackGone + ' de moins qu’à l’instant' : isQuietNight ? 'Le dernier trouvé dimanche' : '2 trouvés cette nuit',
-      lateLine: isQuietNight ? 'Le dernier trouvé dimanche' : '31 trouvés cette nuit', hasHack: hackCount > 0,
+      hackCount: fmt(hackCount), hackLine: 'À contacter',
+      lateLine: 'À contacter', hasHack: hackCount > 0,
       homeHack: left.filter((site) => site.kind === 'hack').slice(0, 3).map((site) => homeRow(site, 'home')),
       homeLate: lateSites.slice(0, 3).map((site) => homeRow(site, 'home')),
       sentCount: fmt(24 + waiting.length), sentLine: waiting.length > 0 ? waiting.length + (s.sendMode === 'now' ? ' envoyés à l’instant' : ' programmés pour demain 9 h') : '4 ont ouvert le lien',
@@ -1044,9 +1021,8 @@ class Component extends DCLogic {
       optAll: 'Tous les soucis (' + fmt(allCount) + ')', optHack: 'Sites piratés (' + fmt(hackCount) + ')',
       searchOpen: s.searchOpen, toggleSearch: () => this.setState({ searchOpen: !s.searchOpen, query: '' }),
       query: s.query, typeQuery: (event) => this.setState({ query: event.target.value }),
-      listLine: fmt(totals[s.kind]) + ' ' + names[s.kind] + ', du plus récent au plus ancien.',
       canStartSeries: seriesSize > 0 && s.query.trim() === '', seriesLabel: seriesSize > 1 ? 'Écrire aux ' + seriesSize + ' premiers' : 'Écrire au premier',
-      days, hasMore: listed.length > shownSites.length || (totals[s.kind] > listed.length && s.query.trim() === ''), moreLine: shownSites.length + ' sites affichés sur ' + fmt(totals[s.kind]),
+      days, hasMore: listed.length > shownSites.length || (totals[s.kind] > listed.length && s.query.trim() === ''),
       showMore: () => this.setState({ shown: s.shown + 8 }),
       sheet, series, fixId: 'fix-' + s.idx,
       sentIntro: '24 mails partis depuis le 29 novembre. 4 prospects ont ouvert le lien, aucun n’a encore répondu.',
