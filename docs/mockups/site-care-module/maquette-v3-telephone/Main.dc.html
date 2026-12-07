@@ -11,10 +11,12 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
 body{margin:0}
-.app{--bg:#f4f1e9;--surface:#fbf9f3;--surface2:#ede9de;--ink:#1d1a14;--soft:#6a6356;--line:#e1dbcc;--accent:#e8a33c;--on-accent:#1b1508;--amber:#85590c;--amber-soft:rgba(232,163,60,.18);--green:#2a7146;--green-soft:rgba(47,125,78,.13);--red:#a23f29;--red-soft:rgba(191,77,51,.13);--violet:#66509a;--violet-soft:rgba(141,123,184,.2);--btn:#1d1a14;--btn-text:#fbf9f3;--mark:#ffe08a;width:390px;height:844px;display:flex;flex-direction:column;overflow:hidden;background:var(--bg);color:var(--ink);font-family:'IBM Plex Sans',system-ui,sans-serif;font-size:14px;line-height:1.45;-webkit-font-smoothing:antialiased}
-.app.dark{--bg:#131312;--surface:#1b1b1a;--surface2:#242423;--ink:#f0efeb;--soft:#a8a7a1;--line:#2f2f2d;--amber:#ecb865;--amber-soft:rgba(232,163,60,.15);--green:#6cba8c;--green-soft:rgba(85,168,120,.16);--red:#e08a77;--red-soft:rgba(215,106,85,.16);--violet:#b7a5e0;--violet-soft:rgba(160,130,255,.18);--btn:#f0efeb;--btn-text:#131312}
+.app{--bg:#f4f1e9;--surface:#fbf9f3;--surface2:#ede9de;--ink:#1d1a14;--soft:#6a6356;--line:#e1dbcc;--accent:#e8a33c;--on-accent:#1b1508;--amber:#85590c;--amber-soft:rgba(232,163,60,.18);--green:#2a7146;--green-soft:rgba(47,125,78,.13);--red:#a23f29;--red-soft:rgba(191,77,51,.13);--btn:#1d1a14;--btn-text:#fbf9f3;--mark:#ffe08a;width:390px;height:844px;display:flex;flex-direction:column;overflow:hidden;background:var(--bg);color:var(--ink);font-family:'IBM Plex Sans',system-ui,sans-serif;font-size:15px;line-height:1.45;-webkit-font-smoothing:antialiased}
+.app.dark{--bg:#131312;--surface:#1b1b1a;--surface2:#262625;--ink:#f0efeb;--soft:#a8a7a1;--line:#2f2f2d;--amber:#ecb865;--amber-soft:rgba(232,163,60,.15);--green:#6cba8c;--green-soft:rgba(85,168,120,.16);--red:#e08a77;--red-soft:rgba(215,106,85,.16);--btn:#f0efeb;--btn-text:#131312}
 .app *{box-sizing:border-box}
-.app button{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent}
+.app button{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent;transition:opacity .15s ease-out}
+.app button:active{opacity:.7}
+.app button:focus-visible,.app select:focus-visible,.app input:focus-visible,.app textarea:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 .ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .ic.s14{width:14px;height:14px}.ic.s16{width:16px;height:16px}.ic.s24{width:24px;height:24px}.ic.s28{width:28px;height:28px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
@@ -23,132 +25,112 @@ body{margin:0}
 .iconbtn.menu{margin-left:-12px}
 .brand{font-size:16px;font-weight:600;letter-spacing:-.01em}
 .topspace{width:44px}
-.scroll{flex:1;min-height:0;overflow-x:hidden;overflow-y:auto}
-.page{display:flex;flex-direction:column;gap:16px;padding:20px 16px 28px}
-.title{margin:0;font-size:18px;font-weight:600;letter-spacing:-.01em}
-.big{margin:0;font-size:22px;font-weight:600;letter-spacing:-.015em;line-height:1.25}
-.sub{margin:6px 0 0;font-size:14px;color:var(--soft)}
-.slabel{margin:6px 0 -6px;font-family:'IBM Plex Mono',monospace;font-size:11px;font-weight:500;letter-spacing:.12em;text-transform:uppercase;color:var(--soft)}
-.headrow{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;margin:-8px 0}
+.scroll{flex:1;min-height:0;display:flex;flex-direction:column;overflow-x:hidden;overflow-y:auto}
+.page{flex:1 0 auto;display:flex;flex-direction:column;gap:16px;padding:28px 20px 32px}
+.page.tight{min-height:620px;padding-bottom:8px}
+.title{margin:0;text-wrap:balance;font-size:24px;font-weight:600;letter-spacing:-.02em;line-height:1.2}
+.sub{margin:4px 0 0;font-size:15px;color:var(--soft)}
+.slabel{margin:16px 0 -4px;font-family:'IBM Plex Mono',monospace;font-size:12px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--soft)}
+.headrow{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;margin:-8px 0}
 .headrow .iconbtn{margin-right:-10px}
-.back{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;min-height:44px;margin:-10px 0 -10px -6px;padding:0 8px 0 2px;border:0;background:transparent;color:var(--soft);font-size:14px;font-weight:500;cursor:pointer}
+.back{display:inline-flex;align-items:center;gap:4px;align-self:flex-start;min-height:44px;margin:-12px 0 -8px -8px;padding:0 8px 0 2px;border:0;background:transparent;color:var(--soft);font-size:15px;font-weight:500;cursor:pointer}
+.headrow .back{margin:0 0 0 -8px}
 .group{border:1px solid var(--line);border-radius:16px;background:var(--surface);overflow:hidden}
-.ghead{display:flex;align-items:center;gap:12px;width:100%;min-height:68px;padding:12px 10px 12px 14px;border:0;background:transparent;text-align:left;cursor:pointer}
-.gtext{flex:1;min-width:0}
-.gtext b{display:block;font-size:16px;font-weight:600;letter-spacing:-.01em}
-.gtext span{display:block;font-size:13px;color:var(--soft)}
-.gnum{font-size:22px;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.stat{display:flex;align-items:center;gap:12px;width:100%;padding:20px 14px 20px 20px;border:0;background:transparent;text-align:left;cursor:pointer}
+.stext{flex:1;min-width:0}
+.slab{display:block;font-size:15px;color:var(--soft)}
+.sline{display:flex;align-items:center;gap:10px;margin-top:4px}
+.snum{font-size:28px;font-weight:600;letter-spacing:-.02em;line-height:1.2;font-variant-numeric:tabular-nums}
+.pill{display:inline-flex;align-items:center;min-height:24px;padding:2px 10px;border-radius:999px;background:var(--surface2);color:var(--soft);font-size:13px;font-weight:500;white-space:nowrap}
+.pill.green{background:var(--green-soft);color:var(--green)}
 .chev{color:var(--soft)}
-.row{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:10px 12px 10px 14px;border:0;border-top:1px solid var(--line);background:transparent;text-align:left;cursor:pointer}
+.row{display:block;width:100%;min-height:68px;padding:14px 20px;border:0;border-top:1px solid var(--line);background:transparent;text-align:left;cursor:pointer}
 .row.first{border-top:0}
 .row.still{cursor:default}
-.rtext{flex:1;min-width:0}
-.rtext b{display:block;font-size:14px;font-weight:600;line-height:1.35}
-.rtext span{display:block;font-size:13px;color:var(--soft)}
-.rwhen{flex:none;font-size:12px;color:var(--soft);white-space:nowrap}
-.gfoot{padding:12px 14px 14px;border-top:1px solid var(--line)}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;padding:0 20px;border-radius:999px;font-size:15px;font-weight:600;text-align:center;cursor:pointer}
+.row b{display:block;font-size:16px;font-weight:600;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row span{display:block;margin-top:2px;font-size:14px;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rest{margin:0;padding:14px 20px;border-top:1px solid var(--line);font-size:14px;color:var(--soft);text-align:center}
+.gfoot{padding:4px 20px 20px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;padding:0 20px;border-radius:999px;font-size:16px;font-weight:600;text-align:center;cursor:pointer}
 .app .btn.primary{border:0;background:var(--btn);color:var(--btn-text)}
 .app .btn.secondary{border:1px solid var(--line);background:var(--surface);color:var(--ink)}
-.btn.large{min-height:52px;font-size:16px}
-.quiet{align-self:center;min-height:44px;padding:0 12px;border:0;background:transparent;color:var(--soft);font-size:14px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
-.tile{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:12px;flex:none}
-.tile.red{background:var(--red-soft);color:var(--red)}
-.tile.amber{background:var(--amber-soft);color:var(--amber)}
-.tile.green{background:var(--green-soft);color:var(--green)}
-.tile.violet{background:var(--violet-soft);color:var(--violet)}
-.tile.neutral{background:var(--surface2);color:var(--soft)}
+.quiet{align-self:center;min-height:44px;padding:0 12px;border:0;background:transparent;color:var(--soft);font-size:15px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .selectwrap{position:relative;display:block}
-.native{appearance:none;-webkit-appearance:none;width:100%;height:50px;padding:0 46px 0 18px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);font:inherit;font-size:16px;font-weight:600;cursor:pointer}
-.selectwrap .ic{position:absolute;right:16px;top:15px;pointer-events:none;color:var(--soft)}
-.search{width:100%;height:48px;padding:0 18px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);font:inherit;font-size:16px;outline:none}
+.native{appearance:none;-webkit-appearance:none;width:100%;height:52px;padding:0 48px 0 20px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);font:inherit;font-size:16px;font-weight:600;cursor:pointer}
+.selectwrap .ic{position:absolute;right:18px;top:16px;pointer-events:none;color:var(--soft)}
+.searchwrap{position:relative;display:block}
+.searchwrap .ic{position:absolute;left:18px;top:14px;pointer-events:none;color:var(--soft)}
+.search{width:100%;height:48px;padding:0 18px 0 48px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);font:inherit;font-size:16px}
 .search::placeholder{color:var(--soft)}
-.card{display:flex;flex-direction:column;gap:4px;width:100%;padding:16px;border:1px solid var(--line);border-radius:16px;background:var(--surface);text-align:left}
-button.card{cursor:pointer}
-.tags{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:6px}
-.labelrow{display:flex;align-items:center;justify-content:space-between;margin:6px 0 -6px}
-.labelrow .slabel{margin:0}
-.more{min-height:44px;margin:-14px 0;padding:0 0 0 12px;border:0;background:transparent;color:var(--soft);font-size:13px;font-weight:500;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
-.tag{display:inline-flex;align-items:center;gap:6px;padding:4px 12px 4px 10px;border-radius:999px;font-size:13px;font-weight:500;white-space:nowrap}
+.finding{display:flex;flex-direction:column;gap:12px;margin-top:8px}
+.tag{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;min-height:28px;padding:0 12px 0 10px;border-radius:999px;font-size:13px;font-weight:500;white-space:nowrap}
 .tag.red{background:var(--red-soft);color:var(--red)}
 .tag.amber{background:var(--amber-soft);color:var(--amber)}
-.tag.green{background:var(--green-soft);color:var(--green)}
-.tag.neutral{background:var(--surface2);color:var(--soft)}
-.chip{display:inline-flex;padding:2px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:13px;font-weight:500;white-space:nowrap}
-.ctitle{display:block;margin:0;font-size:16px;font-weight:600;line-height:1.35;letter-spacing:-.01em}
-.meta{display:block;font-size:14px;color:var(--soft)}
-.lead{display:flex;align-items:center;gap:12px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
-.lead.bare{margin-top:0;padding-top:0;border-top:0}
-.init{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:12px;background:var(--surface2);color:var(--soft);font-size:13px;font-weight:600;flex:none}
-.who{flex:1;min-width:0}
-.who b{display:block;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.who span{display:block;font-size:14px;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.price{text-align:right;flex:none}
-.price b{display:block;font-size:16px;font-weight:600;line-height:1.2}
-.price span{display:block;font-size:12px;color:var(--soft)}
-.proof{margin-top:10px;border:2px solid var(--red);border-radius:10px;background:#fff;color:#1d1a14;overflow:hidden}
-.pbar{padding:7px 12px;background:#a23f29;color:#fff;font-size:12px;font-weight:600}
-.pline{display:flex;flex-direction:column;gap:1px;padding:8px 12px;border-top:1px solid #eee;font-size:13px}
-.pline mark{align-self:flex-start;padding:0 4px;border-radius:3px;background:var(--mark);color:#1d1a14;font-weight:600}
-.pline span{font-size:12px;color:#6a6356;overflow-wrap:anywhere}
-.cap{margin:8px 0 0;font-size:13px;color:var(--soft)}
-.fact{display:flex;align-items:center;gap:14px;min-height:60px;padding:10px 0;border-top:1px solid var(--line)}
-.fact.first{border-top:0;padding-top:0}.fact.last{padding-bottom:0}
-.ftext{flex:1;min-width:0}
-.ftext span{display:block;font-size:13px;color:var(--soft)}
-.ftext b{display:block;font-size:15px;font-weight:600;overflow-wrap:anywhere}
-.fprice{font-size:18px;font-weight:600;flex:none}
-.mailto{font-size:13px;color:var(--soft)}
-.mailbody{margin:8px 0 0;font-size:14px;line-height:1.55;white-space:pre-line;overflow-wrap:anywhere}
-.linkbtn{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;min-height:44px;margin-bottom:-12px;padding:0;border:0;background:transparent;font-size:14px;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
-.proofline{display:flex;align-items:center;gap:8px;margin-top:10px;padding:8px 12px;border-radius:10px;background:var(--green-soft);color:var(--green);font-size:13px;font-weight:500}
-.fix{width:100%;min-height:76px;margin-top:10px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);font:inherit;font-size:16px;resize:none;outline:none}
+.ctitle{margin:0;text-wrap:balance;font-size:18px;font-weight:600;line-height:1.35;letter-spacing:-.01em}
+.proof{padding:6px 0;border:1px solid var(--line);border-radius:12px;background:#fff;color:#1d1a14;overflow:hidden}
+.pbar{padding:10px 16px 4px;font-size:13px;color:#6a6356}
+.pline{display:flex;flex-direction:column;gap:2px;padding:8px 16px;font-size:14px}
+.pline mark{align-self:flex-start;padding:1px 6px;border-radius:4px;background:var(--mark);color:#1d1a14;font-weight:600}
+.pline span{font-size:13px;color:#6a6356;overflow-wrap:anywhere}
+.cap{margin:-4px 0 0;font-size:13px;color:var(--soft)}
+.facts{padding:0 20px}
+.fact{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:56px;padding:14px 0;border-top:1px solid var(--line);font-size:15px}
+.fact.first{border-top:0}
+.fact span{min-width:0;overflow-wrap:anywhere}
+.fact b{flex:none;font-size:18px;font-weight:600}
+.fact.soft,.fact .ic{color:var(--soft)}
+.dot{width:10px;height:10px;border-radius:999px;background:var(--line);flex:none}
+.dot.on{background:var(--green)}
+.dot.bad{background:var(--red)}
+.fact.step{justify-content:flex-start;gap:12px}
+.fact.step b{flex:1;min-width:0;font-size:15px}
+.fact.step span{flex:none;font-size:14px;color:var(--soft)}
+.card{display:flex;flex-direction:column;gap:6px;width:100%;padding:20px;border:1px solid var(--line);border-radius:16px;background:var(--surface);text-align:left}
+.mailto{font-size:14px;color:var(--soft);overflow-wrap:anywhere}
+.mailbody{margin:10px 0 0;font-size:16px;line-height:1.55;white-space:pre-line;overflow-wrap:anywhere}
+.fix{width:100%;min-height:88px;margin-top:16px;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);font:inherit;font-size:16px;resize:none}
+.fix::placeholder{color:var(--soft)}
+.steprow{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:-12px 0 -8px}
+.steprow .back{margin:0 0 0 -8px}
+.stepcount{font-family:'IBM Plex Mono',monospace;font-size:13px;color:var(--soft);white-space:nowrap}
 .track{height:4px;border-radius:999px;background:var(--surface2);overflow:hidden}
 .fill{height:4px;border-radius:999px;background:var(--ink)}
-.steprow{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:-8px 0}
-.stepcount{font-size:13px;color:var(--soft);white-space:nowrap}
-.outcome{align-items:center;gap:10px;padding:28px 20px;text-align:center}
-.okmark{display:inline-flex;align-items:center;justify-content:center;width:52px;height:52px;border-radius:999px;background:var(--green-soft);color:var(--green)}
-.otext{margin:0;font-size:14px;color:var(--soft)}
-.actionbar{display:flex;gap:10px;flex:none;padding:10px 16px 12px;border-top:1px solid var(--line);background:var(--bg)}
-.actionbar.stack{flex-direction:column}
-.tl{display:flex;gap:12px;padding:8px 0}
-.dot{width:10px;height:10px;margin-top:5px;border-radius:999px;background:var(--line);flex:none}
-.dot.on{background:var(--green)}
-.tl b{display:block;font-size:14px;font-weight:600}
-.tl span{display:block;font-size:13px;color:var(--soft)}
-.aside{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:10px 12px 10px 14px;border:1px dashed var(--line);border-radius:16px;background:transparent;color:var(--soft);font-size:13px;text-align:left;cursor:pointer}
-.aside span{flex:1;min-width:0}
-.bignum{flex:none;min-width:64px;font-size:20px;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
-.ideas{display:flex;flex-direction:column;gap:10px}
-.idea{display:flex;align-items:center;gap:14px;width:100%;min-height:64px;padding:12px 16px 12px 12px;border:1px solid var(--line);border-radius:16px;background:var(--surface);text-align:left;cursor:pointer}
-.idea .ic.arrow{color:var(--soft)}
-.itext{flex:1;min-width:0;font-size:14px;line-height:1.5}
-.thread{display:flex;flex-direction:column;gap:26px;padding:20px 16px}
-.turn{display:flex;flex-direction:column;gap:14px}
-.turn.last{min-height:430px}
-.user{align-self:flex-end;max-width:86%;margin:0;padding:9px 14px;border-radius:18px 18px 4px 18px;background:var(--surface2);font-size:14px}
-.working{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--soft)}
+.lead{margin-top:8px}
+.done{display:flex;flex-direction:column;align-items:center;gap:20px;padding:64px 12px 0;text-align:center}
+.okmark{display:inline-flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:999px;background:var(--green-soft);color:var(--green)}
+.dtitle{margin:0;text-wrap:balance;font-size:20px;font-weight:600;line-height:1.3;letter-spacing:-.01em}
+.actionbar{display:flex;gap:12px;flex:none;padding:12px 20px;border-top:1px solid var(--line);background:var(--bg)}
+.actionbar.stack{flex-direction:column;gap:8px}
+.newbtn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px 0 14px;border:1px solid var(--line);border-radius:999px;background:var(--surface);font-size:15px;font-weight:600;cursor:pointer;flex:none}
+.grow{flex:1;min-height:24px}
+.clist{display:flex;flex-direction:column;margin:-8px -12px 0}
+.convo{display:block;width:100%;height:48px;padding:0 12px;border:0;border-radius:12px;background:transparent;font-size:16px;line-height:48px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.convo.on{background:var(--surface2);font-weight:500}
+.thread{flex:1 0 auto;display:flex;flex-direction:column;gap:28px;padding:28px 20px 20px}
+.thread .headrow{margin:-8px 0 -12px}
+.turn{display:flex;flex-direction:column;gap:16px}
+.turn.last{min-height:420px}
+.user{align-self:flex-end;max-width:86%;margin:0;padding:10px 16px;border-radius:20px 20px 6px 20px;background:var(--surface2);font-size:16px}
+.working{display:flex;align-items:center;gap:8px;font-size:15px;color:var(--soft)}
 .spin{animation:spin .8s linear infinite}
-.rise{display:flex;flex-direction:column;gap:14px;animation:rise .28s ease-out both}
+.rise{display:flex;flex-direction:column;gap:16px;animation:rise .28s ease-out both}
 @keyframes spin{to{transform:rotate(360deg)}}
 @keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-@media (prefers-reduced-motion:reduce){.rise,.spin{animation:none}}
-.text{margin:0;font-size:15px;line-height:1.5}
-.btitle{margin:0 0 10px;font-size:16px;font-weight:600}
-.bar{display:grid;grid-template-columns:138px minmax(0,1fr) 44px;align-items:center;gap:10px;min-height:34px;font-size:14px}
+@media (prefers-reduced-motion:reduce){.rise,.spin{animation:none}.app button{transition:none}}
+.text{margin:0;font-size:16px;line-height:1.55}
+.bar{display:grid;grid-template-columns:132px minmax(0,1fr) 44px;align-items:center;gap:10px;min-height:36px;font-size:14px}
 .blabel{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .btrack{display:block;height:8px;border-radius:999px;background:var(--surface2);overflow:hidden}
 .bfill{display:block;height:8px;border-radius:999px;background:var(--ink)}
-.bvalue{font-family:'IBM Plex Mono',monospace;font-size:13px;text-align:right}
+.bvalue{font-size:14px;font-variant-numeric:tabular-nums;text-align:right}
 .next{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
-.nchip{min-height:44px;padding:8px 16px;border:1px solid var(--line);border-radius:999px;background:var(--surface);font-size:14px;text-align:left;cursor:pointer}
+.nchip{min-height:48px;padding:10px 18px;border:1px solid var(--line);border-radius:24px;background:var(--surface);font-size:15px;text-align:left;cursor:pointer}
 .app .nchip.strong{border:0;background:var(--btn);color:var(--btn-text);font-weight:600}
-.composer{flex:none;padding:8px 12px 12px}
-.field{display:flex;align-items:center;gap:6px;min-height:50px;padding:0 6px 0 16px;border:1px solid var(--line);border-radius:999px;background:var(--surface)}
+.composer{flex:none;padding:8px 20px 12px}
+.field{display:flex;align-items:center;gap:6px;min-height:52px;padding:0 3px 0 20px;border:1px solid var(--line);border-radius:999px;background:var(--surface)}
 .input{flex:1;min-width:0;height:44px;border:0;background:transparent;color:var(--ink);font:inherit;font-size:16px;outline:none}
 .input::placeholder{color:var(--soft)}
-.app .go{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border:0;border-radius:999px;background:var(--btn);color:var(--btn-text);cursor:pointer;flex:none}
+.app .go{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border:0;border-radius:999px;background:var(--btn);color:var(--btn-text);cursor:pointer;flex:none}
 .tabbar{flex:none;border-top:1px solid var(--line);background:var(--surface);padding:4px 0 24px}
 .barrow{display:flex;height:56px;align-items:stretch}
 .tab{position:relative;flex:1;display:flex;align-items:center;justify-content:center;padding:0;border:0;background:transparent;color:var(--soft);cursor:pointer}
@@ -172,21 +154,16 @@ button.card{cursor:pointer}
 <div class="page">
 <div>
 <h1 class="title">Accueil</h1>
-<p class="sub">{{nightLine}}</p>
+<sc-if value="{{hasNightNote}}" hint-placeholder-val="{{false}}"><p class="sub">{{nightNote}}</p></sc-if>
 </div>
 
 <section class="group" aria-label="Sites piratés">
-<button class="ghead" type="button" onClick="{{goHack}}">
-<span class="tile red" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1zM12 8v4M12 16h.01"/></svg></span>
-<span class="gtext"><b>Sites piratés</b><span>{{hackLine}}</span></span>
-<span class="gnum">{{hackCount}}</span>
+<button class="stat" type="button" onClick="{{goHack}}">
+<span class="stext"><span class="slab">Sites piratés</span><span class="sline"><span class="snum">{{hackCount}}</span><sc-if value="{{hasNightNews}}" hint-placeholder-val="{{true}}"><span class="pill">+2 cette nuit</span></sc-if></span></span>
 <svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
 </button>
 <sc-for list="{{homeHack}}" as="row" hint-placeholder-count="3">
-<button class="row" type="button" onClick="{{row.open}}">
-<span class="rtext"><b>{{row.title}}</b><span>{{row.line}}</span></span>
-<span class="rwhen">{{row.when}}</span>
-</button>
+<button class="row" type="button" onClick="{{row.open}}"><b>{{row.name}}</b><span>{{row.fact}}</span></button>
 </sc-for>
 <sc-if value="{{hasHack}}" hint-placeholder-val="{{true}}">
 <div class="gfoot"><button class="btn primary" type="button" onClick="{{startHackSeries}}">Écrire aux 10 plus récents</button></div>
@@ -194,39 +171,24 @@ button.card{cursor:pointer}
 </section>
 
 <section class="group" aria-label="Sites pas à jour">
-<button class="ghead" type="button" onClick="{{goLate}}">
-<span class="tile amber" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M8 16H3v5"/></svg></span>
-<span class="gtext"><b>Sites pas à jour</b><span>{{lateLine}}</span></span>
-<span class="gnum">2 426</span>
+<button class="stat" type="button" onClick="{{goLate}}">
+<span class="stext"><span class="slab">Sites pas à jour</span><span class="sline"><span class="snum">2 426</span><sc-if value="{{hasNightNews}}" hint-placeholder-val="{{true}}"><span class="pill">+31 cette nuit</span></sc-if></span></span>
 <svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
 </button>
 <sc-for list="{{homeLate}}" as="row" hint-placeholder-count="3">
-<button class="row" type="button" onClick="{{row.open}}">
-<span class="rtext"><b>{{row.title}}</b><span>{{row.line}}</span></span>
-<span class="rwhen">{{row.when}}</span>
-</button>
+<button class="row" type="button" onClick="{{row.open}}"><b>{{row.name}}</b><span>{{row.fact}}</span></button>
 </sc-for>
 </section>
 
 <section class="group" aria-label="Contactés">
-<button class="ghead" type="button" onClick="{{goSent}}">
-<span class="tile green" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11zM21.854 2.147l-10.94 10.939"/></svg></span>
-<span class="gtext"><b>Contactés</b><span>{{sentLine}}</span></span>
-<span class="gnum">{{sentCount}}</span>
+<button class="stat" type="button" onClick="{{goSent}}">
+<span class="stext"><span class="slab">Contactés</span><span class="sline"><span class="snum">{{sentCount}}</span><span class="{{sentPillCls}}">{{sentPill}}</span></span></span>
 <svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
 </button>
 <sc-for list="{{homeSent}}" as="row" hint-placeholder-count="3">
-<button class="row" type="button" onClick="{{row.open}}">
-<span class="rtext"><b>{{row.title}}</b><span>{{row.line}}</span></span>
-</button>
+<button class="row" type="button" onClick="{{row.open}}"><b>{{row.name}}</b><span>{{row.fact}}</span></button>
 </sc-for>
 </section>
-
-<button class="aside" type="button" onClick="{{goDeadline}}">
-<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/></svg>
-<span>PHP 8.2 s’arrête le 31 décembre : 532 sites à prévenir avant.</span>
-<svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
-</button>
 </div>
 </sc-if>
 
@@ -237,7 +199,11 @@ button.card{cursor:pointer}
 <button class="iconbtn" type="button" aria-label="Chercher un nom ou une ville" onClick="{{toggleSearch}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM21 21l-4.3-4.3"/></svg></button>
 </div>
 <sc-if value="{{searchOpen}}" hint-placeholder-val="{{false}}">
-<input class="search" type="search" placeholder="Nom, ville, adresse du site" aria-label="Chercher un prospect" value="{{query}}" onChange="{{typeQuery}}">
+<label class="searchwrap">
+<span class="sr">Chercher un prospect</span>
+<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM21 21l-4.3-4.3"/></svg>
+<input class="search" type="search" placeholder="Nom ou ville" value="{{query}}" onChange="{{typeQuery}}">
+</label>
 </sc-if>
 <label class="selectwrap">
 <span class="sr">Type de souci</span>
@@ -259,27 +225,19 @@ button.card{cursor:pointer}
 <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
 </label>
 <sc-if value="{{canStartSeries}}" hint-placeholder-val="{{true}}">
-<button class="btn primary large" type="button" onClick="{{startListSeries}}">{{seriesLabel}}</button>
+<button class="btn primary" type="button" onClick="{{startListSeries}}">{{seriesLabel}}</button>
 </sc-if>
 <sc-for list="{{days}}" as="day" hint-placeholder-count="2">
 <p class="slabel">{{day.label}}</p>
 <section class="group">
 <sc-for list="{{day.sites}}" as="site" hint-placeholder-count="3">
-<button class="{{site.rowCls}}" type="button" onClick="{{site.open}}">
-<span class="{{site.tileCls}}" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="{{site.tagIcon}}"></path></svg></span>
-<span class="rtext"><b>{{site.title}}</b><span>{{site.who}}</span></span>
-</button>
+<button class="{{site.rowCls}}" type="button" onClick="{{site.open}}"><b>{{site.name}}</b><span>{{site.fact}}</span></button>
 </sc-for>
 </section>
 </sc-for>
 <sc-if value="{{hasMore}}" hint-placeholder-val="{{true}}">
 <button class="btn secondary" type="button" onClick="{{showMore}}">Afficher plus</button>
 </sc-if>
-<button class="aside" type="button" onClick="{{goAside}}">
-<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h18a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4"/></svg>
-<span>2 350 sites mis de côté</span>
-<svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
-</button>
 </div>
 </sc-if>
 
@@ -287,17 +245,16 @@ button.card{cursor:pointer}
 <div class="page">
 <button class="back" type="button" onClick="{{sheet.goBack}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>{{sheet.backLabel}}</button>
 <div>
-<h1 class="big">{{sheet.name}}</h1>
-<p class="sub" style="margin-top: 2px">{{sheet.place}}</p>
+<h1 class="title">{{sheet.name}}</h1>
+<p class="sub">{{sheet.place}}</p>
 </div>
 
 <sc-if value="{{sheet.isFinding}}" hint-placeholder-val="{{true}}">
-<section class="card">
-<span class="tags"><span class="{{sheet.tagCls}}"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="{{sheet.tagIcon}}"></path></svg>{{sheet.kindLabel}}</span><sc-if value="{{sheet.hasTech}}" hint-placeholder-val="{{false}}"><span class="chip">{{sheet.tech}}</span></sc-if></span>
-<h2 class="ctitle">{{sheet.sentence}}</h2>
-<sc-if value="{{sheet.hasAlso}}" hint-placeholder-val="{{true}}"><span class="meta">{{sheet.also}}</span></sc-if>
+<div class="finding">
+<span class="{{sheet.tagCls}}"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="{{sheet.tagIcon}}"></path></svg>{{sheet.kindLabel}}</span>
+<h2 class="ctitle">{{sheet.title}}</h2>
 <sc-if value="{{sheet.hasProof}}" hint-placeholder-val="{{true}}">
-<div class="proof" role="img" aria-label="Photo de la preuve du piratage">
+<div class="proof" role="img" aria-label="Photo de la preuve">
 <div class="pbar">{{sheet.proofTitle}}</div>
 <sc-for list="{{sheet.proofLines}}" as="line" hint-placeholder-count="3">
 <div class="pline"><mark>{{line.text}}</mark><span>{{line.where}}</span></div>
@@ -305,50 +262,45 @@ button.card{cursor:pointer}
 </div>
 <p class="cap">{{sheet.proofCaption}}</p>
 </sc-if>
-</section>
-<section class="card">
-<div class="fact first"><span class="ftext"><span>À proposer</span><b>{{sheet.offer}}</b></span><span class="fprice">{{sheet.price}}</span></div>
-<div class="fact"><span class="tile neutral" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM22 7l-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg></span><span class="ftext"><span>Son adresse, trouvée sur son site</span><b>{{sheet.email}}</b></span></div>
-<div class="fact last"><span class="tile neutral" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM2 12h20M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/></svg></span><span class="ftext"><span>Son site</span><b>{{sheet.domain}}</b></span></div>
+</div>
+<section class="group facts">
+<div class="fact first"><span>{{sheet.offer}}</span><b>{{sheet.price}}</b></div>
+<div class="fact"><span>{{sheet.email}}</span></div>
+<div class="fact"><span>{{sheet.domain}}</span><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v10M7 17 17 7"/></svg></div>
+<sc-if value="{{sheet.hasAlso}}" hint-placeholder-val="{{true}}"><div class="fact soft"><span>{{sheet.also}}</span></div></sc-if>
 </section>
 <button class="quiet" type="button" onClick="{{sheet.dismiss}}">Ne pas contacter ce site</button>
 </sc-if>
 
 <sc-if value="{{sheet.isSentView}}" hint-placeholder-val="{{false}}">
-<section class="card">
-<span class="tags"><span class="{{sheet.tagCls}}"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="{{sheet.tagIcon}}"></path></svg>{{sheet.kindLabel}}</span></span>
-<h2 class="ctitle">{{sheet.sentence}}</h2>
-<div style="margin-top: 8px">
+<section class="group facts" style="margin-top: 8px">
 <sc-for list="{{sheet.timeline}}" as="step" hint-placeholder-count="3">
-<div class="tl"><span class="{{step.dotCls}}" aria-hidden="true"></span><span><b>{{step.title}}</b><span>{{step.when}}</span></span></div>
+<div class="{{step.cls}}"><span class="{{step.dotCls}}" aria-hidden="true"></span><b>{{step.title}}</b><span>{{step.when}}</span></div>
 </sc-for>
-</div>
 </section>
 <section class="card">
-<span class="mailto">Le mail envoyé à {{sheet.email}}</span>
+<span class="mailto">À {{sheet.email}}</span>
 <h2 class="ctitle">{{sheet.subject}}</h2>
 <p class="mailbody">{{sheet.body}}</p>
 </section>
 </sc-if>
 
 <sc-if value="{{sheet.isMail}}" hint-placeholder-val="{{false}}">
-<section class="card">
+<section class="card" style="margin-top: 8px">
 <span class="mailto">À {{sheet.email}}</span>
 <h2 class="ctitle">{{sheet.subject}}</h2>
 <p class="mailbody">{{sheet.body}}</p>
-<sc-if value="{{sheet.hasProof}}" hint-placeholder-val="{{true}}">
-<div class="proofline"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>La photo de la preuve est sur sa page.</div>
-</sc-if>
-<button class="linkbtn" type="button" onClick="{{sheet.rewrite}}"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M8 16H3v5"/></svg>Réécrire</button>
 </section>
+<sc-if value="{{sheet.canRewrite}}" hint-placeholder-val="{{true}}">
+<button class="quiet" type="button" onClick="{{sheet.rewrite}}">Réécrire</button>
+</sc-if>
 </sc-if>
 
 <sc-if value="{{sheet.isOutcome}}" hint-placeholder-val="{{false}}">
-<section class="card outcome">
-<span class="okmark" aria-hidden="true"><svg class="ic s24" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></span>
-<h2 class="ctitle">{{sheet.outcomeTitle}}</h2>
-<p class="otext">{{sheet.outcomeText}}</p>
-</section>
+<div class="done">
+<span class="okmark" aria-hidden="true"><svg class="ic s28" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></span>
+<h2 class="dtitle">{{sheet.outcomeTitle}}</h2>
+</div>
 </sc-if>
 </div>
 </sc-if>
@@ -357,24 +309,22 @@ button.card{cursor:pointer}
 <div class="page">
 <sc-if value="{{series.isReview}}" hint-placeholder-val="{{true}}">
 <div class="steprow">
-<button class="back" type="button" style="margin: 0 0 0 -6px" onClick="{{series.leave}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>{{series.backLabel}}</button>
-<span class="stepcount">{{series.countLabel}}</span>
+<button class="back" type="button" onClick="{{series.leave}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>{{series.backLabel}}</button>
+<span class="stepcount" aria-hidden="true">{{series.countLabel}}</span>
 </div>
-<div class="track" role="img" aria-label="{{series.countLabel}}"><div class="fill" style="width: {{series.progress}}"></div></div>
-<section class="card">
-<span class="lead bare"><span class="init" aria-hidden="true">{{series.initials}}</span><span class="who"><b>{{series.name}}</b><span>{{series.title}}</span></span></span>
-<sc-if value="{{series.hasProof}}" hint-placeholder-val="{{true}}">
-<div class="proofline"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>La photo de la preuve est sur sa page.</div>
-</sc-if>
-</section>
+<div class="track" role="img" aria-label="{{series.countAria}}"><div class="fill" style="width: {{series.progress}}"></div></div>
+<div class="lead">
+<h1 class="title">{{series.name}}</h1>
+<p class="sub">{{series.fact}}</p>
+</div>
 <section class="card">
 <span class="mailto">À {{series.email}}</span>
 <h2 class="ctitle">{{series.subject}}</h2>
 <p class="mailbody">{{series.body}}</p>
 <sc-if value="{{series.isFixing}}" hint-placeholder-val="{{false}}">
 <label class="sr" for="{{fixId}}">Ce qui ne va pas dans ce mail</label>
-<textarea id="{{fixId}}" class="fix" placeholder="Dites ce qui ne va pas : trop long, ne parle pas du prix…"></textarea>
-<button class="btn secondary" type="button" style="margin-top: 10px" onClick="{{series.rewrite}}">Réécrire ce mail</button>
+<textarea id="{{fixId}}" class="fix" placeholder="Ce qui ne va pas"></textarea>
+<button class="btn secondary" type="button" style="margin-top: 8px" onClick="{{series.rewrite}}">Réécrire ce mail</button>
 </sc-if>
 </section>
 <button class="quiet" type="button" onClick="{{series.skip}}">Ne pas écrire à ce site</button>
@@ -382,111 +332,62 @@ button.card{cursor:pointer}
 
 <sc-if value="{{series.isSend}}" hint-placeholder-val="{{false}}">
 <button class="back" type="button" onClick="{{series.backToReview}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>Revoir les mails</button>
-<div>
-<h1 class="big">{{series.sendTitle}}</h1>
-<p class="sub">Chaque prospect reçoit le lien de sa page, où il voit la photo de la preuve.</p>
-</div>
-<section class="group">
+<h1 class="title">{{series.sendTitle}}</h1>
+<section class="group" style="margin-top: 8px">
 <sc-for list="{{series.validated}}" as="row" hint-placeholder-count="4">
-<div class="{{row.cls}}"><span class="rtext"><b>{{row.title}}</b><span>{{row.line}}</span></span><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true" style="color: var(--green)"><path d="M20 6 9 17l-5-5"/></svg></div>
+<div class="{{row.cls}}"><b>{{row.name}}</b><span>{{row.fact}}</span></div>
 </sc-for>
 </section>
 </sc-if>
 
 <sc-if value="{{series.isDone}}" hint-placeholder-val="{{false}}">
-<section class="card outcome" style="margin-top: 24px">
-<span class="okmark" aria-hidden="true"><svg class="ic s24" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></span>
-<h2 class="ctitle">{{series.doneTitle}}</h2>
-<p class="otext">{{series.doneText}}</p>
-</section>
+<div class="done">
+<span class="okmark" aria-hidden="true"><svg class="ic s28" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></span>
+<h2 class="dtitle">{{series.doneTitle}}</h2>
+</div>
 </sc-if>
 </div>
 </sc-if>
 
 <sc-if value="{{isSent}}" hint-placeholder-val="{{false}}">
 <div class="page">
-<div>
 <h1 class="title">Contactés</h1>
-<p class="sub">{{sentIntro}}</p>
-</div>
-<label class="selectwrap">
-<span class="sr">État du mail</span>
-<select class="native" ref="{{setSentSelect}}" value="{{sentFilter}}" onChange="{{pickSentFilter}}">
-<option value="all">{{optSentAll}}</option>
-<option value="clicked">Ont ouvert le lien (4)</option>
-<option value="delivered">Reçu, pas encore ouvert (18)</option>
-<option value="bounced">Adresse en erreur (2)</option>
-</select>
-<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-</label>
 <sc-for list="{{sentGroups}}" as="grp" hint-placeholder-count="2">
 <p class="slabel">{{grp.label}}</p>
 <section class="group">
 <sc-for list="{{grp.rows}}" as="row" hint-placeholder-count="3">
-<button class="{{row.cls}}" type="button" onClick="{{row.open}}">
-<span class="{{row.tileCls}}" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="{{row.icon}}"></path></svg></span>
-<span class="rtext"><b>{{row.title}}</b><span>{{row.line}}</span></span>
-</button>
+<button class="{{row.cls}}" type="button" onClick="{{row.open}}"><b>{{row.name}}</b><span>{{row.fact}}</span></button>
 </sc-for>
+<sc-if value="{{grp.hasRest}}" hint-placeholder-val="{{false}}"><p class="rest">{{grp.restLabel}}</p></sc-if>
 </section>
-<sc-if value="{{grp.hasRest}}" hint-placeholder-val="{{false}}"><p class="sub" style="margin: -6px 0 0; text-align: center">{{grp.restLine}}</p></sc-if>
 </sc-for>
-</div>
-</sc-if>
-
-<sc-if value="{{isAside}}" hint-placeholder-val="{{false}}">
-<div class="page">
-<button class="back" type="button" onClick="{{goListKeep}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>À contacter</button>
-<div>
-<h1 class="big">Sites mis de côté</h1>
-<p class="sub">Ils ne s’affichent nulle part ailleurs et reviennent tout seuls quand leur situation change.</p>
-</div>
-<section class="group">
-<div class="row first still"><span class="bignum">1 379</span><span class="rtext"><b>Sans adresse e-mail</b><span>Dont 30 sites piratés. L’adresse est recherchée à chaque relecture : trouvée, le site passe dans « À contacter ».</span></span></div>
-<div class="row still"><span class="bignum">194</span><span class="rtext"><b>Illisibles ou disparus</b><span>Relus chaque semaine. Un site redevenu lisible reprend sa place.</span></span></div>
-<div class="row still"><span class="bignum">777</span><span class="rtext"><b>Sans souci</b><span>Relus chaque semaine. Au premier souci, ils passent dans « À contacter ».</span></span></div>
-</section>
 </div>
 </sc-if>
 
 <sc-if value="{{isAssistant}}" hint-placeholder-val="{{false}}">
-<div class="page">
+<div class="page tight">
+<button class="back" type="button" onClick="{{goHistory}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>Conversations</button>
 <h1 class="title">Assistant</h1>
-<p class="slabel">Suggestions</p>
-<div class="ideas">
+<div class="grow" aria-hidden="true"></div>
+<div class="next">
 <sc-for list="{{ideas}}" as="idea" hint-placeholder-count="4">
-<button class="idea" type="button" onClick="{{idea.pick}}">
-<span class="{{idea.tileCls}}" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="{{idea.icon}}"></path></svg></span>
-<span class="itext">{{idea.label}}</span>
-<svg class="ic s16 arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4v7a4 4 0 0 1-4 4H4"/><path d="m9 10-5 5 5 5"/></svg>
-</button>
+<button class="nchip" type="button" onClick="{{idea.pick}}">{{idea.label}}</button>
 </sc-for>
 </div>
-<div class="labelrow"><p class="slabel">Reprendre</p><button class="more" type="button" onClick="{{goHistory}}">Tout voir</button></div>
-<section class="group">
-<sc-for list="{{recentConvos}}" as="row" hint-placeholder-count="3">
-<button class="{{row.cls}}" type="button" onClick="{{row.open}}">
-<span class="rtext"><b>{{row.title}}</b><span>{{row.line}}</span></span>
-</button>
-</sc-for>
-</section>
 </div>
 </sc-if>
 
 <sc-if value="{{isThread}}" hint-placeholder-val="{{false}}">
 <div class="thread">
-<div class="headrow" style="margin: -8px 0 -14px">
-<button class="back" type="button" style="margin: 0 0 0 -6px" onClick="{{goAssistant}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>Assistant</button>
-<span style="display: flex">
-<button class="iconbtn" type="button" aria-label="Toutes les conversations" onClick="{{goHistory}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5M12 7v5l4 2"/></svg></button>
-<button class="iconbtn" type="button" aria-label="Nouvelle conversation" onClick="{{newConvo}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
-</span>
+<div class="headrow">
+<button class="back" type="button" onClick="{{goHistory}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>Conversations</button>
+<button class="newbtn" type="button" onClick="{{newConvo}}"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/></svg>Nouvelle</button>
 </div>
 <sc-for list="{{turns}}" as="turn" hint-placeholder-count="1">
 <section class="{{turn.cls}}">
 <p class="user">{{turn.question}}</p>
 <sc-if value="{{turn.isRunning}}" hint-placeholder-val="{{false}}">
-<div class="working" role="status"><svg class="ic s16 spin" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.22-8.56"/></svg>Je cherche dans vos sites</div>
+<div class="working" role="status"><svg class="ic s16 spin" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.22-8.56"/></svg>Je cherche</div>
 </sc-if>
 <sc-if value="{{turn.isDone}}" hint-placeholder-val="{{true}}">
 <div class="rise">
@@ -494,17 +395,13 @@ button.card{cursor:pointer}
 <sc-if value="{{turn.hasRows}}" hint-placeholder-val="{{false}}">
 <section class="group">
 <sc-for list="{{turn.rows}}" as="row" hint-placeholder-count="3">
-<button class="{{row.cls}}" type="button" onClick="{{row.open}}">
-<span class="rtext"><b>{{row.title}}</b><span>{{row.line}}</span></span>
-<span class="rwhen">{{row.when}}</span>
-</button>
+<button class="{{row.cls}}" type="button" onClick="{{row.open}}"><b>{{row.name}}</b><span>{{row.fact}}</span></button>
 </sc-for>
+<sc-if value="{{turn.hasRest}}" hint-placeholder-val="{{false}}"><p class="rest">{{turn.restLabel}}</p></sc-if>
 </section>
-<sc-if value="{{turn.hasRest}}" hint-placeholder-val="{{false}}"><p class="sub" style="margin: -6px 0 0; text-align: center">{{turn.restLine}}</p></sc-if>
 </sc-if>
 <sc-if value="{{turn.hasBars}}" hint-placeholder-val="{{false}}">
-<div class="card" role="img" aria-label="{{turn.barsAria}}">
-<h2 class="btitle">{{turn.barsTitle}}</h2>
+<div class="card" role="img" aria-label="{{turn.barsTitle}}">
 <sc-for list="{{turn.bars}}" as="bar" hint-placeholder-count="5">
 <div class="bar"><span class="blabel">{{bar.label}}</span><span class="btrack"><span class="bfill" style="width: {{bar.width}}"></span></span><span class="bvalue">{{bar.value}}</span></div>
 </sc-for>
@@ -526,52 +423,56 @@ button.card{cursor:pointer}
 
 <sc-if value="{{isHistory}}" hint-placeholder-val="{{false}}">
 <div class="page">
-<button class="back" type="button" onClick="{{goAssistant}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>Assistant</button>
-<h1 class="big">Conversations</h1>
-<input class="search" type="search" placeholder="Chercher dans les conversations" aria-label="Chercher dans les conversations" value="{{historyQuery}}" onChange="{{typeHistoryQuery}}">
+<div class="headrow">
+<h1 class="title">Conversations</h1>
+<button class="newbtn" type="button" onClick="{{newConvo}}"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/></svg>Nouvelle</button>
+</div>
+<label class="searchwrap">
+<span class="sr">Chercher une conversation</span>
+<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM21 21l-4.3-4.3"/></svg>
+<input class="search" type="search" placeholder="Rechercher" value="{{historyQuery}}" onChange="{{typeHistoryQuery}}">
+</label>
 <sc-for list="{{historyGroups}}" as="grp" hint-placeholder-count="3">
 <p class="slabel">{{grp.label}}</p>
-<section class="group">
+<div class="clist">
 <sc-for list="{{grp.rows}}" as="row" hint-placeholder-count="2">
-<button class="{{row.cls}}" type="button" onClick="{{row.open}}">
-<span class="rtext"><b>{{row.title}}</b><span>{{row.line}}</span></span>
-</button>
+<button class="{{row.cls}}" type="button" onClick="{{row.open}}">{{row.title}}</button>
 </sc-for>
-</section>
+</div>
 </sc-for>
-<sc-if value="{{hasNoHistory}}" hint-placeholder-val="{{false}}"><p class="sub" style="text-align: center">Aucune conversation ne contient ces mots.</p></sc-if>
+<sc-if value="{{hasNoHistory}}" hint-placeholder-val="{{false}}"><p class="sub" style="text-align: center">Aucun résultat</p></sc-if>
 </div>
 </sc-if>
 
 </div>
 
 <sc-if value="{{sheet.hasWriteBar}}" hint-placeholder-val="{{false}}">
-<div class="actionbar"><button class="btn primary large" type="button" onClick="{{sheet.write}}">{{sheet.writeLabel}}</button></div>
+<div class="actionbar"><button class="btn primary" type="button" onClick="{{sheet.write}}">{{sheet.writeLabel}}</button></div>
 </sc-if>
 <sc-if value="{{sheet.hasSendBar}}" hint-placeholder-val="{{false}}">
 <div class="actionbar stack">
-<button class="btn primary large" type="button" onClick="{{sheet.schedule}}">Programmer pour demain à 9 h</button>
+<button class="btn primary" type="button" onClick="{{sheet.schedule}}">Programmer pour demain à 9 h</button>
 <button class="btn secondary" type="button" onClick="{{sheet.sendNow}}">Envoyer maintenant</button>
 </div>
 </sc-if>
 <sc-if value="{{sheet.hasNextBar}}" hint-placeholder-val="{{false}}">
-<div class="actionbar"><button class="btn primary large" type="button" onClick="{{sheet.goBack}}">{{sheet.nextLabel}}</button></div>
+<div class="actionbar"><button class="btn primary" type="button" onClick="{{sheet.goBack}}">{{sheet.nextLabel}}</button></div>
 </sc-if>
 <sc-if value="{{series.hasReviewBar}}" hint-placeholder-val="{{false}}">
 <div class="actionbar">
-<button class="btn secondary large" type="button" onClick="{{series.fix}}">Pas comme ça</button>
-<button class="btn primary large" type="button" onClick="{{series.validate}}">Valider</button>
+<button class="btn secondary" type="button" onClick="{{series.fix}}">Pas comme ça</button>
+<button class="btn primary" type="button" onClick="{{series.validate}}">Valider</button>
 </div>
 </sc-if>
 <sc-if value="{{series.hasSendBar}}" hint-placeholder-val="{{false}}">
 <div class="actionbar stack">
-<button class="btn primary large" type="button" onClick="{{series.schedule}}">Programmer pour demain à 9 h</button>
+<button class="btn primary" type="button" onClick="{{series.schedule}}">Programmer pour demain à 9 h</button>
 <button class="btn secondary" type="button" onClick="{{series.sendNow}}">Envoyer maintenant</button>
 </div>
 </sc-if>
 <sc-if value="{{series.hasDoneBar}}" hint-placeholder-val="{{false}}">
 <div class="actionbar stack">
-<button class="btn primary large" type="button" onClick="{{series.finish}}">{{series.finishLabel}}</button>
+<button class="btn primary" type="button" onClick="{{series.finish}}">{{series.finishLabel}}</button>
 <button class="btn secondary" type="button" onClick="{{goHome}}">Revenir à l’accueil</button>
 </div>
 </sc-if>
@@ -597,31 +498,24 @@ button.card{cursor:pointer}
 </nav>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"start":{"editor":"enum","options":["home","quiet","list","late","site","mail","series","send","sent","assistant","thread","history","aside"],"default":"home"},"$preview":{"width":390,"height":844}}'>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"start":{"editor":"enum","options":["home","quiet","list","late","site","mail","series","send","sent","assistant","thread","history"],"default":"home"},"$preview":{"width":390,"height":844}}'>
 class Component extends DCLogic {
   icons() {
     return {
       hack: 'M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1zM12 8v4M12 16h.01',
       risk: 'm21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4M12 17h.01',
       late: 'M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M8 16H3v5',
-      security: 'M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM7 11V7a5 5 0 0 1 10 0v4',
-      mail: 'M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM22 7l-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7',
-      chart: 'M18 20V10M12 20V4M6 20v-6',
-      link: 'M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71',
-      check: 'M20 6 9 17l-5-5',
-      clock: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 6v6l4 2',
-      cross: 'M18 6 6 18M6 6l12 12'
+      security: 'M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM7 11V7a5 5 0 0 1 10 0v4'
     };
   }
 
   dayLabels() { return this.props.start === 'quiet' ? ['Dimanche 6 décembre', 'Samedi 5 décembre', 'Vendredi 4 décembre', 'Jeudi 3 décembre'] : ['Cette nuit', 'Dimanche 6 décembre', 'Samedi 5 décembre', 'Vendredi 4 décembre']; }
-  dayShort() { return ['Cette nuit', 'Dimanche', 'Samedi', 'Vendredi']; }
 
   shortTitles() {
     return {
       guevel: 'PHP 7.4, sans correctif depuis 2022', armor: 'WordPress 6.4, deux ans de retard', riou: 'PHP 8.0, sans correctif depuis 2023',
       dupre: 'PHP 8.2, correctifs arrêtés fin décembre', salaun: 'PHP 5.6, sans correctif depuis 2018', keraval: 'WordPress 6.5, 18 mois de retard',
-      perrin: 'Pas de cadenas, « Non sécurisé »', lebrun: 'PHP 7.4, sans correctif depuis 2022', roy: 'WordPress 6.3, deux ans et demi de retard',
+      perrin: 'Pas de cadenas, « Non sécurisé »', lebrun: 'PHP 7.4, sans correctif depuis 2022', roy: 'WordPress 6.3, deux ans et demi de retard',
       nicolas: 'PHP 7.2, sans correctif depuis 2020', lecomte: 'WordPress 6.6, un an de retard'
     };
   }
@@ -634,7 +528,7 @@ class Component extends DCLogic {
       h('deuxrives', 'Camping des Deux Rives', 'Camping', 'Pontorson', 'Des pages cachées montrées à Google', 'Aussi : version à risque (PHP 7.4), e-mails', '390 €', 0, 'google', ['risk', 'mail']),
       h('lemoine', 'Garage Lemoine', 'Garage', 'Vitré', 'Liens cachés vers d’autres sites', 'Aussi : site daté', '190 €', 1, 'links', ['dated']),
       h('fleurs', 'Fleurs et Compagnie', 'Fleuriste', 'Laval', 'Articles publiés par quelqu’un d’autre', 'Aussi : version à risque (PHP 8.1), coordonnées', '390 €', 1, 'posts', ['risk', 'contact']),
-      h('tanguy', 'Menuiserie Tanguy', 'Menuisier', 'Lamballe', 'Traces de piratage dans le fichier robots.txt', 'Aussi : affichage sur téléphone', '190 €', 1, 'robots', ['mobile']),
+      h('tanguy', 'Menuiserie Tanguy', 'Menuisier', 'Lamballe', 'Traces de piratage dans robots.txt', 'Aussi : affichage sur téléphone', '190 €', 1, 'robots', ['mobile']),
       h('morvan', 'Cabinet Morvan', 'Expert-comptable', 'Vannes', 'Une autre page montrée à Google', 'Aussi : e-mails', '190 €', 2, 'google', ['mail']),
       h('plage', 'Hôtel de la Plage', 'Hôtel', 'Le Croisic', 'Des pages cachées montrées à Google', 'Aussi : présentation dans Google', '190 €', 2, 'google', ['google']),
       h('legall', 'Cycles Le Gall', 'Vélos', 'Morlaix', 'Liens cachés vers des sites de casino', 'Aussi : sécurité, site daté', '190 €', 2, 'links', ['security', 'dated']),
@@ -648,7 +542,7 @@ class Component extends DCLogic {
       o('dupre', 'Optique Dupré', 'Opticien', 'Saint-Malo', 'late', 'PHP 8.2', 'Les correctifs s’arrêtent le 31 décembre 2026', '', 1, []),
       o('salaun', 'Électricité Salaün', 'Électricien', 'Guingamp', 'risk', 'PHP 5.6', 'Plus de correctif de sécurité depuis décembre 2018', 'Aussi : sécurité, site daté', 1, ['security', 'dated']),
       o('keraval', 'Gîtes de Keraval', 'Gîtes', 'Carhaix', 'late', 'WordPress 6.5', 'Dix-huit mois de mises à jour en retard', 'Aussi : présentation dans Google', 2, ['google']),
-      o('perrin', 'Maçonnerie Perrin', 'Maçon', 'Mayenne', 'security', '', 'Pas de cadenas : le navigateur affiche « Non sécurisé »', 'Aussi : e-mails', 2, ['mail']),
+      o('perrin', 'Maçonnerie Perrin', 'Maçon', 'Mayenne', 'security', '', 'Pas de cadenas : le navigateur affiche « Non sécurisé »', 'Aussi : e-mails', 2, ['mail']),
       o('lebrun', 'Ambulances Lebrun', 'Ambulances', 'Fougères', 'risk', 'PHP 7.4', 'Plus de correctif de sécurité depuis novembre 2022', '', 2, []),
       o('roy', 'Cave du Roy', 'Caviste', 'Vitré', 'late', 'WordPress 6.3', 'Deux ans et demi de mises à jour en retard', 'Aussi : site daté', 3, ['dated']),
       o('nicolas', 'Peinture Nicolas', 'Peintre', 'Châteaubriant', 'risk', 'PHP 7.2', 'Plus de correctif de sécurité depuis novembre 2020', 'Aussi : e-mails', 3, ['mail']),
@@ -657,39 +551,39 @@ class Component extends DCLogic {
   }
 
   contacted() {
-    const c = (id, name, trade, city, status, line, short) => ({ id, name, trade, city, status, line, short });
+    const c = (id, name, trade, city, status, line, short, sentWhen) => ({ id, name, trade, city, status, line, short, sentWhen });
     return [
-      c('c1', 'Restaurant Le Vieux Port', 'Restaurant', 'Laval', 'clicked', 'A ouvert le lien samedi à 12 h 49', 'Samedi à 12 h 49'),
-      c('c2', 'Ébénisterie Caradec', 'Ébéniste', 'Quimper', 'clicked', 'A ouvert le lien samedi à 10 h 12', 'Samedi à 10 h 12, deux fois'),
-      c('c3', 'Pressing du Marché', 'Pressing', 'Rennes', 'clicked', 'A ouvert le lien jeudi à 18 h 30', 'Jeudi à 18 h 30'),
-      c('c4', 'Chambres d’hôtes La Glycine', 'Chambres d’hôtes', 'Dinard', 'clicked', 'A ouvert le lien jeudi à 11 h 05', 'Jeudi à 11 h 05'),
-      c('c5', 'Carrosserie Jouan', 'Carrossier', 'Ploërmel', 'delivered', 'Reçu samedi à 9 h', 'Samedi à 9 h'),
-      c('c6', 'Boucherie Rolland', 'Boucherie', 'Josselin', 'delivered', 'Reçu samedi à 9 h', 'Samedi à 9 h'),
-      c('c7', 'Taxi Le Meur', 'Taxi', 'Pontivy', 'delivered', 'Reçu samedi à 9 h', 'Samedi à 9 h'),
-      c('c8', 'Serrurerie Guillou', 'Serrurier', 'Brest', 'delivered', 'Reçu jeudi à 9 h', 'Jeudi à 9 h'),
-      c('c9', 'Pépinières Corre', 'Pépiniériste', 'Landerneau', 'delivered', 'Reçu jeudi à 9 h', 'Jeudi à 9 h'),
-      c('c10', 'Imprimerie Nédélec', 'Imprimeur', 'Douarnenez', 'bounced', 'Adresse en erreur', 'Le mail n’est pas arrivé'),
-      c('c11', 'Poterie du Bourg', 'Potier', 'Locronan', 'bounced', 'Adresse en erreur', 'Le mail n’est pas arrivé')
+      c('c1', 'Restaurant Le Vieux Port', 'Restaurant', 'Laval', 'clicked', 'A ouvert le lien samedi à 12 h 49', 'Samedi à 12 h 49', 'Samedi à 9 h'),
+      c('c2', 'Ébénisterie Caradec', 'Ébéniste', 'Quimper', 'clicked', 'A ouvert le lien samedi à 10 h 12', 'Samedi à 10 h 12', 'Samedi à 9 h'),
+      c('c3', 'Pressing du Marché', 'Pressing', 'Rennes', 'clicked', 'A ouvert le lien jeudi à 18 h 30', 'Jeudi à 18 h 30', 'Jeudi à 9 h'),
+      c('c4', 'Chambres d’hôtes La Glycine', 'Chambres d’hôtes', 'Dinard', 'clicked', 'A ouvert le lien jeudi à 11 h 05', 'Jeudi à 11 h 05', 'Jeudi à 9 h'),
+      c('c5', 'Carrosserie Jouan', 'Carrossier', 'Ploërmel', 'delivered', 'Reçu samedi à 9 h', 'Samedi à 9 h', 'Samedi à 9 h'),
+      c('c6', 'Boucherie Rolland', 'Boucherie', 'Josselin', 'delivered', 'Reçu samedi à 9 h', 'Samedi à 9 h', 'Samedi à 9 h'),
+      c('c7', 'Taxi Le Meur', 'Taxi', 'Pontivy', 'delivered', 'Reçu samedi à 9 h', 'Samedi à 9 h', 'Samedi à 9 h'),
+      c('c8', 'Serrurerie Guillou', 'Serrurier', 'Brest', 'delivered', 'Reçu jeudi à 9 h', 'Jeudi à 9 h', 'Jeudi à 9 h'),
+      c('c9', 'Pépinières Corre', 'Pépiniériste', 'Landerneau', 'delivered', 'Reçu jeudi à 9 h', 'Jeudi à 9 h', 'Jeudi à 9 h'),
+      c('c10', 'Imprimerie Nédélec', 'Imprimeur', 'Douarnenez', 'bounced', 'Adresse en erreur', 'Samedi à 9 h', 'Samedi à 9 h'),
+      c('c11', 'Poterie du Bourg', 'Potier', 'Locronan', 'bounced', 'Adresse en erreur', 'Jeudi à 9 h', 'Jeudi à 9 h')
     ];
   }
 
   convos() {
     return [
-      { id: 'v1', day: 'Samedi 5 décembre', title: 'Écris aux sites piratés trouvés cette semaine', line: '11 mails envoyés · 8 h 52', turns: ['write10', 'sent11'] },
-      { id: 'v2', day: 'Jeudi 3 décembre', title: 'Contacte 10 sites piratés', line: '10 mails envoyés · 21 h 14', turns: ['write10', 'sent10'] },
-      { id: 'v3', day: 'Jeudi 3 décembre', title: 'Qui a ouvert son mail ?', line: '2 prospects · 19 h 40', turns: ['opened'] },
-      { id: 'v4', day: 'La semaine dernière', title: 'Combien de sites par type de souci ?', line: 'Un graphique · lundi 30 novembre', turns: ['kinds'] },
-      { id: 'v5', day: 'La semaine dernière', title: 'Les sites piratés sans adresse e-mail', line: '30 sites · dimanche 29 novembre', turns: ['noemail'] }
+      { id: 'v1', day: 'Samedi 5 décembre', title: 'Écris aux sites piratés trouvés cette semaine', turns: ['write10', 'sent11'] },
+      { id: 'v2', day: 'Jeudi 3 décembre', title: 'Contacte 10 sites piratés', turns: ['write10', 'sent10'] },
+      { id: 'v3', day: 'Jeudi 3 décembre', title: 'Qui a ouvert son mail ?', turns: ['opened'] },
+      { id: 'v4', day: 'La semaine dernière', title: 'Combien de sites par type de souci ?', turns: ['kinds'] },
+      { id: 'v5', day: 'La semaine dernière', title: 'Les sites piratés sans adresse e-mail', turns: ['noemail'] }
     ];
   }
 
   scripts() {
     return {
-      write10: { tone: 'red', icon: 'hack', question: 'Écris à 10 sites piratés', text: 'Voici les 10 sites piratés les plus récents, tous avec une adresse e-mail. La photo de la preuve est déjà sur la page de chacun.', sites: 'hack', rest: 'et 7 autres', next: [['go', 'Écrire les mails de ces 10 sites'], ['late', 'Et les sites pas à jour ?']] },
-      late: { tone: 'amber', icon: 'late', question: 'Les sites pas à jour de la semaine', text: '214 sites pas à jour trouvés depuis lundi dernier. PHP 7.4 revient le plus : 96 sites.', sites: 'outdated', rest: 'et 211 autres', next: [['golate', 'Écrire aux 10 premiers']] },
-      opened: { tone: 'green', icon: 'mail', question: 'Qui a ouvert son mail ?', text: '4 prospects ont ouvert le lien, sur 24 mails partis. Aucun n’a encore répondu.', people: true, next: [['kinds', 'Combien de sites par type de souci ?']] },
-      kinds: { tone: 'violet', icon: 'chart', question: 'Combien de sites par type de souci ?', text: '2 958 sites à contacter. La version à risque et les e-mails mal réglés reviennent le plus souvent.', barsTitle: 'Sites à contacter par type de souci', bars: [['E-mails', 1909], ['Version à risque', 1896], ['Dans Google', 1422], ['Sur téléphone', 1161], ['Mise à jour en retard', 854], ['Site piraté', 48]], next: [['write10', 'Écris à 10 sites piratés']] },
-      noemail: { question: 'Les sites piratés sans adresse e-mail', text: '30 sites piratés n’ont pas d’adresse e-mail. Ils sont mis de côté : leur adresse est recherchée à chaque relecture.', next: [] },
+      write10: { question: 'Écris à 10 sites piratés', text: 'Voici les 10 sites piratés les plus récents.', sites: 'hack', rest: 'et 7 autres', next: [['go', 'Écrire les mails de ces 10 sites'], ['late', 'Et les sites pas à jour ?']] },
+      late: { question: 'Les sites pas à jour de la semaine', text: '214 sites pas à jour trouvés depuis lundi. PHP 7.4 revient le plus : 96 sites.', sites: 'outdated', rest: 'et 211 autres', next: [['golate', 'Écrire aux 10 plus récents']] },
+      opened: { question: 'Qui a ouvert son mail ?', text: '4 prospects ont ouvert le lien, sur 24 mails partis. Aucune réponse pour l’instant.', people: true, next: [['kinds', 'Combien de sites par type de souci ?']] },
+      kinds: { question: 'Combien de sites par type de souci ?', text: '2 958 sites à contacter. La version à risque et les e-mails mal réglés reviennent le plus.', barsTitle: 'Sites à contacter par type de souci', bars: [['E-mails', 1909], ['Version à risque', 1896], ['Dans Google', 1422], ['Sur téléphone', 1161], ['Mise à jour en retard', 854], ['Site piraté', 48]], next: [['write10', 'Écris à 10 sites piratés']] },
+      noemail: { question: 'Les sites piratés sans adresse e-mail', text: '30 sites piratés n’ont pas d’adresse e-mail.', next: [] },
       sent10: { question: 'Écris les mails de ces 10 sites', text: 'C’est fait : 10 mails relus puis envoyés jeudi 3 décembre à 21 h 14. Depuis, 2 prospects ont ouvert le lien.', next: [] },
       sent11: { question: 'Écris les mails de ces 11 sites', text: 'C’est fait : 11 mails relus puis envoyés samedi 5 décembre à 9 h. Depuis, 2 prospects ont ouvert le lien.', next: [] },
       scheduled: { question: 'Écris les mails de ces 10 sites', text: '', next: [['opened', 'Qui a ouvert son mail ?']] }
@@ -709,10 +603,9 @@ class Component extends DCLogic {
       sent: { screen: 'sent' },
       assistant: { screen: 'assistant' },
       thread: { screen: 'thread', turns: [{ key: 'write10', done: true }] },
-      history: { screen: 'history' },
-      aside: { screen: 'aside' }
+      history: { screen: 'history', turns: [{ key: 'write10', done: true }] }
     };
-    const defaults = { screen: 'home', kind: 'hack', query: '', searchOpen: false, shown: 8, siteId: 'kerloch', sentId: '', step: 'finding', back: 'list', phase: 'review', idx: 0, origin: 'list', seriesIds: [], skipped: [], rewritten: [], fixing: false, seriesDone: false, sendMode: 'scheduled', gone: [], singles: [], turns: [], draft: '', sentFilter: 'all', historyQuery: '', followed: [] };
+    const defaults = { screen: 'home', kind: 'hack', query: '', searchOpen: false, shown: 8, siteId: 'kerloch', sentId: '', step: 'finding', back: 'list', phase: 'review', idx: 0, origin: 'list', seriesIds: [], skipped: [], rewritten: [], fixing: false, seriesDone: false, sendMode: 'scheduled', gone: [], singles: [], turns: [], openId: '', archived: [], draft: '', historyQuery: '', followed: [] };
     return Object.assign(defaults, starts[this.props.start] || starts.home);
   }
 
@@ -723,7 +616,6 @@ class Component extends DCLogic {
   componentDidUpdate() {
     const now = this.cur();
     if (this.kindSelect) this.kindSelect.value = now.kind;
-    if (this.sentSelect) this.sentSelect.value = now.sentFilter;
     if (!this.scroller) return;
     if (this.pendingBottom) { this.pendingBottom = false; this.scroller.scrollTop = this.scroller.scrollHeight; }
     if (this.pendingTop) { this.pendingTop = false; this.scroller.scrollTop = 0; }
@@ -742,11 +634,6 @@ class Component extends DCLogic {
   left(s) {
     const removed = (s.seriesDone ? s.seriesIds.filter((id) => s.skipped.indexOf(id) < 0) : []).concat(s.gone, s.singles);
     return this.sites().filter((site) => removed.indexOf(site.id) < 0);
-  }
-
-  initials(name) {
-    const words = name.replace(/’/g, ' ').split(/\s+/).filter((word) => /^[A-ZÀ-Ý]/.test(word));
-    return ((words[0] || name)[0] + ((words[1] || '')[0] || '')).toUpperCase();
   }
 
   slug(site) { return site.name.replace(/’/g, '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); }
@@ -772,24 +659,23 @@ class Component extends DCLogic {
       robots: ['Des traces de piratage sur votre site', 'Quelqu’un a ajouté ses propres plans de site dans votre fichier robots.txt, pour faire lire ses pages à Google.'],
       risk: ['Votre site n’est plus protégé par des correctifs', 'Votre site tourne sur ' + site.tech + ', qui ne reçoit plus de correctif de sécurité. C’est par ce genre de faille que les sites se font pirater.'],
       late: ['Votre site a des mises à jour en retard', 'Votre site tourne sur ' + site.tech + ', avec plusieurs mises à jour de sécurité en retard.'],
-      security: ['Votre site s’affiche comme « Non sécurisé »', 'Votre site n’a pas de cadenas : le navigateur prévient vos visiteurs avant qu’ils entrent.']
+      security: ['Votre site s’affiche comme « Non sécurisé »', 'Votre site n’a pas de cadenas : le navigateur prévient vos visiteurs avant qu’ils entrent.']
     };
     const isOtherLinks = site.proof === 'links' && site.sentence.indexOf('casino') < 0;
     const fact = isOtherLinks ? ['Des liens cachés sur votre site', 'Votre page d’accueil contient des liens cachés vers d’autres sites. Vos visiteurs ne les voient pas, Google si.'] : facts[site.proof || site.kind] || facts.links;
     const offer = site.kind === 'hack' ? 'Je peux nettoyer et sécuriser votre site pour ' + site.price + ', une seule fois.' : 'Je peux le remettre à jour pour ' + site.price + ', une seule fois.';
     const proofLine = site.kind === 'hack' ? 'La photo est sur cette page : ' + page : 'Le détail est sur cette page : ' + page;
     if (isFollowUp) {
-      return { subject: 'Re : ' + fact[0], body: 'Bonjour,\n\nJe vous ai écrit samedi au sujet de votre site. Le problème est toujours là ce matin, la photo le montre : ' + page + '\n\n' + offer + ' Si ce n’est pas le moment, répondez « non » et je ne vous écrirai plus.\n\nBonne journée,\nLéo Guillaume' };
+      return { subject: 'Re : ' + fact[0], body: 'Bonjour,\n\nJe vous ai écrit samedi au sujet de votre site. Le problème est toujours là ce matin, la photo le montre : ' + page + '\n\n' + offer + ' Si ce n’est pas le moment, répondez « non » et je ne vous écrirai plus.\n\nBonne journée,\nLéo Guillaume' };
     }
     if (isShort) {
       return { subject: fact[0], body: 'Bonjour,\n\nJe suis Léo Guillaume, développeur web à Rennes. ' + fact[1] + '\n\n' + proofLine + '\n\n' + offer + '\n\nBonne journée,\nLéo Guillaume' };
     }
-    return { subject: fact[0], body: 'Bonjour,\n\nJe suis Léo Guillaume, développeur web à Rennes. ' + fact[1] + '\n\n' + proofLine + '\n\n' + offer + ' Vous payez une fois le travail fait.\n\nSi cela ne vous intéresse pas, répondez « non » et je ne vous écrirai plus.\n\nBonne journée,\nLéo Guillaume' };
+    return { subject: fact[0], body: 'Bonjour,\n\nJe suis Léo Guillaume, développeur web à Rennes. ' + fact[1] + '\n\n' + proofLine + '\n\n' + offer + ' Vous payez une fois le travail fait.\n\nSi cela ne vous intéresse pas, répondez « non » et je ne vous écrirai plus.\n\nBonne journée,\nLéo Guillaume' };
   }
 
-  card(site, open) {
-    const icons = this.icons();
-    return { name: site.name, title: site.title, who: site.name + ' · ' + site.city, tileCls: 'tile ' + site.tone, initials: this.initials(site.name), place: site.trade + ' · ' + site.city, kindLabel: site.kindLabel, tagCls: 'tag ' + site.tone, tagIcon: icons[site.kind], tech: site.tech, hasTech: site.tech !== '', sentence: site.sentence, also: site.also, hasAlso: site.also !== '', price: site.price, open };
+  card(site) {
+    return { name: site.name, fact: site.title, title: site.title, place: site.trade + ' · ' + site.city, kindLabel: site.kindLabel, tagCls: 'tag ' + site.tone, tagIcon: this.icons()[site.kind], also: site.also, hasAlso: site.also !== '', price: site.price };
   }
 
   openSite(id, back) { return () => this.go({ screen: 'site', siteId: id, sentId: '', step: 'finding', back }); }
@@ -799,6 +685,13 @@ class Component extends DCLogic {
     const ids = this.left(s).filter((site) => this.matches(site, kind)).slice(0, 10).map((site) => site.id);
     if (ids.length === 0) return;
     this.go({ screen: 'series', phase: 'review', idx: 0, origin, seriesIds: ids, skipped: [], rewritten: [], fixing: false, seriesDone: false });
+  }
+
+  stash(s) {
+    const keys = s.turns.map((turn) => turn.key);
+    if (keys.length === 0) return s.archived;
+    if (s.openId === '') return s.archived.concat([{ id: 'a' + s.archived.length, keys }]);
+    return s.archived.map((entry) => (entry.id === s.openId ? { id: entry.id, keys } : entry));
   }
 
   ask(key) {
@@ -824,7 +717,6 @@ class Component extends DCLogic {
 
   renderVals() {
     const s = this.cur();
-    const icons = this.icons();
     const scripts = this.scripts();
     const all = this.sites();
     const left = this.left(s);
@@ -834,11 +726,13 @@ class Component extends DCLogic {
     const hackGone = all.filter((site) => site.kind === 'hack').length - left.filter((site) => site.kind === 'hack').length;
     const hackCount = 48 - hackGone;
     const allCount = 2958 - (all.length - left.length);
-    const waitLabel = s.sendMode === 'now' ? 'Envoyé à l’instant' : 'Part mardi 8 décembre à 9 h';
+    const isNow = s.sendMode === 'now';
     const isQuietNight = this.props.start === 'quiet';
-    const dayShort = isQuietNight ? ['Dimanche', 'Samedi', 'Vendredi', 'Jeudi'] : this.dayShort();
+    const fmt = (count) => String(count).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+    const rowCls = (index, extra) => (index === 0 ? 'row first' : 'row') + (extra || '');
+    const siteRow = (site, back) => ({ name: site.name, fact: site.title, open: this.openSite(site.id, back) });
+    const openSent = (id) => () => this.go({ screen: 'site', sentId: id, step: 'finding' });
 
-    const homeRow = (site, back) => ({ title: site.title, line: site.name + ' · ' + site.city, when: dayShort[site.day], open: this.openSite(site.id, back) });
     const contacted = this.contacted();
     const waiting = (s.seriesDone ? seriesKept : []).concat(s.singles).map((id) => byId(id));
 
@@ -847,9 +741,8 @@ class Component extends DCLogic {
       return query === '' || (site.name + ' ' + site.city + ' ' + site.trade).toLowerCase().indexOf(query) >= 0;
     });
     const shownSites = listed.slice(0, s.shown);
-    const days = this.dayLabels().map((label, day) => ({ label, sites: shownSites.filter((site) => site.day === day).map((site, index) => Object.assign(this.card(site, this.openSite(site.id, 'list')), { rowCls: index === 0 ? 'row first' : 'row' })) })).filter((day) => day.sites.length > 0);
+    const days = this.dayLabels().map((label, day) => ({ label, sites: shownSites.filter((site) => site.day === day).map((site, index) => Object.assign(siteRow(site, 'list'), { rowCls: rowCls(index) })) })).filter((day) => day.sites.length > 0);
     const totals = { all: allCount, hack: hackCount, outdated: 2426, risk: 1896, late: 854, security: 539, mail: 1909, mobile: 1161, contact: 728, dated: 731, google: 1422 };
-    const fmt = (count) => String(count).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
     const seriesSize = Math.min(10, listed.length);
 
     const sentSite = s.sentId ? contacted.filter((row) => row.id === s.sentId)[0] : null;
@@ -859,15 +752,15 @@ class Component extends DCLogic {
     if (isSiteScreen && sheetSite) {
       const proof = this.proofOf(sheetSite);
       const mail = this.mailOf(sheetSite, s.rewritten.indexOf(sheetSite.id) >= 0, false);
-      const backLabels = { list: 'À contacter', home: 'Accueil', thread: 'Assistant' };
+      const backLabels = { list: 'À contacter', home: 'Accueil', thread: 'Conversation' };
+      const photoWhen = (isQuietNight ? ['dimanche à 23 h 41', 'samedi à 23 h 52', 'vendredi à 23 h 37', 'jeudi à 23 h 48'] : ['cette nuit à 2 h 14', 'dimanche à 23 h 41', 'samedi à 23 h 52', 'vendredi à 23 h 37'])[sheetSite.day];
       const sendSingle = (mode) => () => this.go({ step: 'sent', sendMode: mode, singles: s.singles.concat([sheetSite.id]) });
-      sheet = Object.assign(this.card(sheetSite, null), {
+      sheet = Object.assign(this.card(sheetSite), {
         isFinding: s.step === 'finding', isSentView: false, isMail: s.step === 'mail', isOutcome: s.step === 'sent',
-        hasProof: proof !== null, proofTitle: proof ? proof.title : '', proofLines: proof ? proof.lines : [],
-        proofCaption: 'Photographiée ' + (isQuietNight ? ['dimanche à 23 h 41', 'samedi à 23 h 52', 'vendredi à 23 h 37', 'jeudi à 23 h 48'] : ['cette nuit à 2 h 14', 'dimanche à 23 h 41', 'samedi à 23 h 52', 'vendredi à 23 h 37'])[sheetSite.day] + ' · déjà sur sa page',
+        hasProof: proof !== null, proofTitle: proof ? proof.title : '', proofLines: proof ? proof.lines : [], proofCaption: 'Photo prise ' + photoWhen,
         offer: sheetSite.kind === 'hack' ? (sheetSite.price === '390 €' ? 'Nettoyage, sécurisation et mise à jour' : 'Nettoyage et sécurisation') : sheetSite.kind === 'security' ? 'Pose du cadenas de sécurité' : 'Mise à jour du site',
         email: 'contact@' + this.slug(sheetSite) + '.example', domain: this.slug(sheetSite) + '.example',
-        subject: mail.subject, body: mail.body,
+        subject: mail.subject, body: mail.body, canRewrite: true,
         backLabel: backLabels[s.back] || 'À contacter',
         goBack: () => this.go({ screen: s.back === 'home' ? 'home' : s.back === 'thread' ? 'thread' : 'list', step: 'finding' }),
         dismiss: () => this.go({ screen: 'list', gone: s.gone.concat([sheetSite.id]) }),
@@ -876,32 +769,36 @@ class Component extends DCLogic {
         schedule: sendSingle('scheduled'), sendNow: sendSingle('now'),
         hasWriteBar: s.step === 'finding', hasSendBar: s.step === 'mail', hasNextBar: s.step === 'sent',
         nextLabel: s.back === 'home' ? 'Revenir à l’accueil' : s.back === 'thread' ? 'Revenir à la conversation' : 'Revenir à la liste',
-        outcomeTitle: s.sendMode === 'now' ? 'Mail envoyé' : 'Mail programmé pour mardi 8 décembre à 9 h',
-        outcomeText: sheetSite.name + ' est passé dans « Contactés ». Vous y verrez s’il ouvre le lien.'
+        outcomeTitle: isNow ? 'Mail envoyé' : 'Mail programmé pour mardi 8 décembre à 9 h'
       });
     }
     if (isSiteScreen && sentSite) {
-      const model = { id: sentSite.id, name: sentSite.name, trade: sentSite.trade, city: sentSite.city, kind: 'hack', kindLabel: 'Site piraté', tone: 'red', tech: '', sentence: 'Liens cachés vers des sites de casino', also: '', price: '190 €', day: 2, proof: 'links', kinds: ['hack'] };
-      const isFollowUp = s.step === 'mail' || s.step === 'sent';
-      const mail = this.mailOf(model, false, isFollowUp);
+      const model = { id: sentSite.id, name: sentSite.name, trade: sentSite.trade, city: sentSite.city, kind: 'hack', kindLabel: 'Site piraté', tone: 'red', tech: '', sentence: 'Liens cachés vers des sites de casino', title: 'Liens cachés vers des sites de casino', also: '', price: '190 €', day: 2, proof: 'links', kinds: ['hack'] };
+      const hasFollowUp = s.followed.indexOf(sentSite.id) >= 0;
+      const mail = this.mailOf(model, false, s.step === 'mail' || s.step === 'sent');
       const isClicked = sentSite.status === 'clicked';
       const isBounced = sentSite.status === 'bounced';
-      const timeline = [{ title: 'Mail envoyé', when: 'Samedi 5 décembre à 9 h 00', dotCls: 'dot on' }];
-      if (isBounced) timeline.push({ title: 'Adresse en erreur', when: 'Le mail n’est pas arrivé. Le site est mis de côté le temps de trouver une autre adresse.', dotCls: 'dot' });
-      else timeline.push({ title: 'Reçu', when: 'Samedi 5 décembre à 9 h 00', dotCls: 'dot on' });
-      if (isClicked) timeline.push({ title: 'Lien ouvert', when: sentSite.short, dotCls: 'dot on' });
-      if (!isBounced) timeline.push({ title: 'Pas encore de réponse', when: 'Une réponse arrive ici et en notification.', dotCls: 'dot' });
+      const steps = [];
+      if (isBounced) {
+        steps.push(['Mail envoyé', sentSite.sentWhen, 'dot on']);
+        steps.push(['Adresse en erreur', '', 'dot bad']);
+      } else {
+        steps.push(['Mail reçu', sentSite.sentWhen, 'dot on']);
+        steps.push(isClicked ? ['Lien ouvert', sentSite.short, 'dot on'] : ['Pas encore ouvert', '', 'dot']);
+        if (hasFollowUp) steps.push([isNow ? 'Relance envoyée' : 'Relance programmée', isNow ? 'À l’instant' : 'Mardi à 9 h', 'dot on']);
+        if (isClicked) steps.push(['Pas encore de réponse', '', 'dot']);
+      }
       const sendFollowUp = (mode) => () => this.go({ step: 'sent', sendMode: mode, followed: s.followed.concat([sentSite.id]) });
-      sheet = Object.assign(this.card(model, null), {
+      sheet = Object.assign(this.card(model), {
         isFinding: false, isSentView: s.step === 'finding', isMail: s.step === 'mail', isOutcome: s.step === 'sent',
-        hasProof: true, timeline, email: 'contact@' + this.slug(model) + '.example', subject: mail.subject, body: mail.body,
+        hasProof: false, timeline: steps.map((step, index) => ({ title: step[0], when: step[1], dotCls: step[2], cls: index === 0 ? 'fact step first' : 'fact step' })),
+        email: 'contact@' + this.slug(model) + '.example', subject: mail.subject, body: mail.body, canRewrite: false,
         backLabel: 'Contactés', goBack: () => this.go({ screen: 'sent', sentId: '', step: 'finding' }),
         write: () => this.go({ step: 'mail' }), writeLabel: 'Écrire une relance', rewrite: () => {},
         schedule: sendFollowUp('scheduled'), sendNow: sendFollowUp('now'),
-        hasWriteBar: s.step === 'finding' && !isBounced && s.followed.indexOf(sentSite.id) < 0, hasSendBar: s.step === 'mail', hasNextBar: s.step === 'sent',
+        hasWriteBar: s.step === 'finding' && !isBounced && !hasFollowUp, hasSendBar: s.step === 'mail', hasNextBar: s.step === 'sent',
         nextLabel: 'Revenir aux contactés',
-        outcomeTitle: s.sendMode === 'now' ? 'Relance envoyée' : 'Relance programmée pour mardi 8 décembre à 9 h',
-        outcomeText: 'Elle s’ajoute au suivi de ' + sentSite.name + '.'
+        outcomeTitle: isNow ? 'Relance envoyée' : 'Relance programmée pour mardi 8 décembre à 9 h'
       });
     }
 
@@ -910,7 +807,6 @@ class Component extends DCLogic {
     if (isSeriesScreen) {
       const total = s.seriesIds.length;
       const site = byId(s.seriesIds[Math.min(s.idx, total - 1)]) || all[0];
-      const proof = this.proofOf(site);
       const mail = this.mailOf(site, s.rewritten.indexOf(site.id) >= 0, false);
       const advance = (skipped) => () => {
         const isLast = s.idx >= total - 1;
@@ -918,23 +814,21 @@ class Component extends DCLogic {
       };
       const send = (mode) => () => this.go({ phase: 'done', seriesDone: true, sendMode: mode });
       const kept = seriesKept.length;
-      series = Object.assign(this.card(site, null), {
+      series = Object.assign(this.card(site), {
         isReview: s.phase === 'review', isSend: s.phase === 'send', isDone: s.phase === 'done',
         hasReviewBar: s.phase === 'review', hasSendBar: s.phase === 'send' && kept > 0, hasDoneBar: s.phase === 'done',
-        countLabel: 'Mail ' + (s.idx + 1) + ' sur ' + total, progress: Math.round(((s.idx + 1) / total) * 100) + '%',
-        backLabel: s.origin === 'thread' ? 'Assistant' : s.origin === 'home' ? 'Accueil' : 'À contacter',
+        countLabel: (s.idx + 1) + ' / ' + total, countAria: 'Mail ' + (s.idx + 1) + ' sur ' + total, progress: Math.round(((s.idx + 1) / total) * 100) + '%',
+        backLabel: s.origin === 'thread' ? 'Conversation' : s.origin === 'home' ? 'Accueil' : 'À contacter',
         leave: () => this.go({ screen: s.origin === 'thread' ? 'thread' : s.origin === 'home' ? 'home' : 'list' }),
-        hasProof: proof !== null, proofTitle: proof ? proof.title : '', proofLines: proof ? proof.lines.slice(0, 2) : [],
         email: 'contact@' + this.slug(site) + '.example', subject: mail.subject, body: mail.body,
-        isFixing: s.fixing, fix: () => this.setState({ fixing: !s.fixing }),
+        isFixing: s.fixing, fix: () => { this.pendingBottom = !s.fixing; this.setState({ fixing: !s.fixing }); },
         rewrite: () => this.setState({ fixing: false, rewritten: s.rewritten.concat([site.id]) }),
         validate: advance(s.skipped), skip: advance(s.skipped.concat([site.id])),
         backToReview: () => this.go({ phase: 'review' }),
         sendTitle: kept > 1 ? kept + ' mails validés' : kept === 1 ? '1 mail validé' : 'Aucun mail validé',
-        validated: seriesKept.map((id, index) => ({ title: byId(id).name, line: byId(id).sentence, cls: index === 0 ? 'row first still' : 'row still' })),
+        validated: seriesKept.map((id, index) => ({ name: byId(id).name, fact: byId(id).title, cls: rowCls(index, ' still') })),
         schedule: send('scheduled'), sendNow: send('now'),
-        doneTitle: (kept > 1 ? kept + ' mails ' : '1 mail ') + (s.sendMode === 'now' ? (kept > 1 ? 'envoyés' : 'envoyé') : (kept > 1 ? 'programmés' : 'programmé') + ' pour mardi 8 décembre à 9 h'),
-        doneText: 'Ces sites sont passés dans « Contactés ». Vous y verrez qui ouvre le lien.',
+        doneTitle: (kept > 1 ? kept + ' mails ' : '1 mail ') + (isNow ? (kept > 1 ? 'envoyés' : 'envoyé') : (kept > 1 ? 'programmés' : 'programmé') + ' pour mardi 8 décembre à 9 h'),
         finishLabel: s.origin === 'thread' ? 'Revenir à la conversation' : 'Voir les contactés',
         finish: () => {
           if (s.origin !== 'thread') { this.go({ screen: 'sent' }); return; }
@@ -944,48 +838,57 @@ class Component extends DCLogic {
       });
     }
 
-    const sentRow = (title, line, status, open, index) => ({ title, line, open, cls: index === 0 ? 'row first' : 'row', tileCls: 'tile ' + ({ clicked: 'green', delivered: 'neutral', bounced: 'red', waiting: 'amber' })[status], icon: ({ clicked: icons.link, delivered: icons.check, bounced: icons.cross, waiting: icons.clock })[status] });
-    const sentGroupOf = (label, status, shownTotal) => {
+    const sentGroupOf = (label, status, total) => {
       const rows = contacted.filter((row) => row.status === status);
-      return { label: label + ' · ' + shownTotal, rows: rows.map((row, index) => sentRow(row.name, (s.followed.indexOf(row.id) >= 0 ? 'Relancé · ' : '') + row.short, status, () => this.go({ screen: 'site', sentId: row.id, step: 'finding' }), index)), hasRest: shownTotal > rows.length, restLine: 'et ' + (shownTotal - rows.length) + ' autres' };
+      return { label: label + ' · ' + total, rows: rows.map((row, index) => ({ name: row.name, fact: (s.followed.indexOf(row.id) >= 0 ? 'Relancé · ' : '') + row.short, cls: rowCls(index), open: openSent(row.id) })), hasRest: total > rows.length, restLabel: 'et ' + (total - rows.length) + ' autres' };
     };
-    let sentGroups = [];
-    if (waiting.length > 0 && s.sentFilter === 'all') sentGroups.push({ label: (s.sendMode === 'now' ? 'Envoyés à l’instant' : 'Programmés') + ' · ' + waiting.length, rows: waiting.map((site, index) => sentRow(site.name, waitLabel, 'waiting', () => {}, index)).map((row) => Object.assign(row, { cls: row.cls + ' still' })), hasRest: false, restLine: '' });
-    if (s.sentFilter === 'all' || s.sentFilter === 'clicked') sentGroups.push(sentGroupOf('Ont ouvert le lien', 'clicked', 4));
-    if (s.sentFilter === 'all' || s.sentFilter === 'delivered') sentGroups.push(sentGroupOf('Reçu, pas encore ouvert', 'delivered', 18));
-    if (s.sentFilter === 'all' || s.sentFilter === 'bounced') sentGroups.push(sentGroupOf('Adresse en erreur', 'bounced', 2));
+    const sentGroups = [];
+    if (waiting.length > 0) sentGroups.push({ label: (isNow ? 'Envoyés à l’instant' : 'Programmés') + ' · ' + waiting.length, rows: waiting.map((site, index) => ({ name: site.name, fact: isNow ? 'À l’instant' : 'Mardi 8 décembre à 9 h', cls: rowCls(index, ' still'), open: () => {} })), hasRest: false, restLabel: '' });
+    sentGroups.push(sentGroupOf('Ont ouvert le lien', 'clicked', 4));
+    sentGroups.push(sentGroupOf('Pas encore ouvert', 'delivered', 18));
+    sentGroups.push(sentGroupOf('Adresse en erreur', 'bounced', 2));
 
     const turns = s.turns.map((turn, index) => {
       const script = scripts[turn.key] || scripts.kinds;
       const isLast = index === s.turns.length - 1;
       const pool = script.sites ? left.filter((site) => this.matches(site, script.sites)).slice(0, 3) : [];
       const rows = script.people
-        ? contacted.filter((row) => row.status === 'clicked').map((row, rowIndex) => ({ title: row.name, line: row.line, when: '', cls: rowIndex === 0 ? 'row first' : 'row', open: () => this.go({ screen: 'site', sentId: row.id, step: 'finding' }) }))
-        : pool.map((site, rowIndex) => Object.assign(homeRow(site, 'thread'), { cls: rowIndex === 0 ? 'row first' : 'row' }));
+        ? contacted.filter((row) => row.status === 'clicked').map((row, rowIndex) => ({ name: row.name, fact: row.short, cls: rowCls(rowIndex), open: openSent(row.id) }))
+        : pool.map((site, rowIndex) => Object.assign(siteRow(site, 'thread'), { cls: rowCls(rowIndex) }));
       const bars = script.bars || [];
       const text = turn.key === 'scheduled'
-        ? 'C’est fait : ' + (sentNow > 1 ? sentNow + ' mails relus et ' : '1 mail relu et ') + (s.sendMode === 'now' ? (sentNow > 1 ? 'envoyés.' : 'envoyé.') : (sentNow > 1 ? 'programmés' : 'programmé') + ' pour mardi 8 décembre à 9 h.') + ' Chaque prospect reçoit le lien de sa page, avec la photo de la preuve.'
+        ? 'C’est fait : ' + (sentNow > 1 ? sentNow + ' mails relus et ' : '1 mail relu et ') + (isNow ? (sentNow > 1 ? 'envoyés.' : 'envoyé.') : (sentNow > 1 ? 'programmés' : 'programmé') + ' pour mardi 8 décembre à 9 h.')
         : script.text;
       const picks = { go: () => this.startSeries('hack', 'thread'), golate: () => this.startSeries('outdated', 'thread') };
       return {
         cls: isLast ? 'turn last' : 'turn', question: script.question, isRunning: !turn.done, isDone: turn.done, text,
-        hasRows: rows.length > 0, rows, hasRest: Boolean(script.rest), restLine: script.rest || '',
-        hasBars: bars.length > 0, barsTitle: script.barsTitle || '', barsAria: script.barsTitle || '', bars: bars.map((bar) => ({ label: bar[0], value: fmt(bar[1]), width: Math.max(3, Math.round((bar[1] / bars[0][1]) * 100)) + '%' })),
+        hasRows: rows.length > 0, rows, hasRest: Boolean(script.rest), restLabel: script.rest || '',
+        hasBars: bars.length > 0, barsTitle: script.barsTitle || '', bars: bars.map((bar) => ({ label: bar[0], value: fmt(bar[1]), width: Math.max(3, Math.round((bar[1] / bars[0][1]) * 100)) + '%' })),
         hasNext: isLast && script.next.length > 0 && !(s.seriesDone && turn.key === 'write10'),
         next: script.next.map((next) => ({ label: next[1], cls: next[0] === 'go' || next[0] === 'golate' ? 'nchip strong' : 'nchip', pick: picks[next[0]] || (() => this.ask(next[0])) }))
       };
     });
 
     const convos = this.convos();
-    const openConvo = (convo) => () => { this.pendingBottom = true; this.setState({ screen: 'thread', turns: convo.turns.map((key) => ({ key, done: true })) }); };
+    const titleOf = (keys) => (scripts[keys[0]] || scripts.kinds).question;
+    const openConvo = (id, keys) => () => {
+      if (id === s.openId && s.turns.length > 0) { this.go({ screen: 'thread' }); return; }
+      this.pendingBottom = true;
+      this.setState({ screen: 'thread', turns: keys.map((key) => ({ key, done: true })), openId: id, archived: this.stash(s) });
+    };
+    const convoRow = (id, title, keys) => ({ title, cls: id === s.openId && s.turns.length > 0 ? 'convo on' : 'convo', open: openConvo(id, keys) });
     const historyQuery = s.historyQuery.trim().toLowerCase();
-    const foundConvos = convos.filter((convo) => historyQuery === '' || convo.title.toLowerCase().indexOf(historyQuery) >= 0);
+    const isFound = (title) => historyQuery === '' || title.toLowerCase().indexOf(historyQuery) >= 0;
+    const todayRows = [];
+    if (s.turns.length > 0 && s.openId === '') todayRows.push({ title: titleOf([s.turns[0].key]), cls: 'convo on', open: () => this.go({ screen: 'thread' }) });
+    s.archived.slice().reverse().forEach((entry) => todayRows.push(convoRow(entry.id, titleOf(entry.keys), entry.keys)));
     const historyGroups = [];
-    if (s.turns.length > 0 && historyQuery === '') historyGroups.push({ label: 'Aujourd’hui', rows: [{ title: (scripts[s.turns[0].key] || scripts.kinds).question, line: 'En cours', cls: 'row first', open: () => this.go({ screen: 'thread' }) }] });
-    foundConvos.forEach((convo) => {
+    const foundToday = todayRows.filter((row) => isFound(row.title));
+    if (foundToday.length > 0) historyGroups.push({ label: 'Aujourd’hui', rows: foundToday });
+    convos.filter((convo) => isFound(convo.title)).forEach((convo) => {
       let group = historyGroups.filter((grp) => grp.label === convo.day)[0];
       if (!group) { group = { label: convo.day, rows: [] }; historyGroups.push(group); }
-      group.rows.push({ title: convo.title, line: convo.line, cls: group.rows.length === 0 ? 'row first' : 'row', open: openConvo(convo) });
+      group.rows.push(convoRow(convo.id, convo.title, convo.turns));
     });
 
     const activeTab = s.screen === 'home' ? 'home' : s.screen === 'sent' || (isSiteScreen && sentSite) ? 'sent' : s.screen === 'assistant' || s.screen === 'thread' || s.screen === 'history' || (isSeriesScreen && s.origin === 'thread') ? 'assistant' : 'list';
@@ -995,40 +898,37 @@ class Component extends DCLogic {
       appClass: this.props.dark ? 'app dark' : 'app',
       setScroller: (element) => { this.scroller = element; },
       setKindSelect: (element) => { this.kindSelect = element; if (element) element.value = s.kind; },
-      setSentSelect: (element) => { this.sentSelect = element; if (element) element.value = s.sentFilter; },
-      isHome: s.screen === 'home', isList: s.screen === 'list', isSite: isSiteScreen, isSeries: isSeriesScreen, isSent: s.screen === 'sent', isAside: s.screen === 'aside', isAssistant: s.screen === 'assistant', isThread: s.screen === 'thread', isHistory: s.screen === 'history',
-      nightLine: isQuietNight ? 'La recherche de cette nuit n’a pas pu se faire. Elle reprend ce soir toute seule, rien à faire de votre côté.' : 'Cette nuit, 1 264 sites lus : 2 sites piratés et 31 sites pas à jour à contacter.',
-      hackCount: fmt(hackCount), hackLine: 'À contacter',
-      lateLine: 'À contacter', hasHack: hackCount > 0,
-      homeHack: left.filter((site) => site.kind === 'hack').slice(0, 3).map((site) => homeRow(site, 'home')),
-      homeLate: lateSites.slice(0, 3).map((site) => homeRow(site, 'home')),
-      sentCount: fmt(24 + waiting.length), sentLine: waiting.length > 0 ? waiting.length + (s.sendMode === 'now' ? ' envoyés à l’instant' : ' programmés pour demain 9 h') : '4 ont ouvert le lien',
-      homeSent: contacted.slice(0, 3).map((row) => ({ title: row.name, line: row.line, open: () => this.go({ screen: 'site', sentId: row.id, step: 'finding' }) })),
+      isHome: s.screen === 'home', isList: s.screen === 'list', isSite: isSiteScreen, isSeries: isSeriesScreen, isSent: s.screen === 'sent', isAssistant: s.screen === 'assistant', isThread: s.screen === 'thread', isHistory: s.screen === 'history',
+      hasNightNote: isQuietNight, nightNote: 'Pas de recherche cette nuit, reprise ce soir', hasNightNews: !isQuietNight,
+      hackCount: fmt(hackCount), hasHack: hackCount > 0,
+      homeHack: left.filter((site) => site.kind === 'hack').slice(0, 3).map((site) => siteRow(site, 'home')),
+      homeLate: lateSites.slice(0, 3).map((site) => siteRow(site, 'home')),
+      sentCount: fmt(24 + waiting.length),
+      sentPill: waiting.length > 0 ? waiting.length + (isNow ? ' à l’instant' : waiting.length > 1 ? ' programmés' : ' programmé') : '4 ont ouvert le lien',
+      sentPillCls: waiting.length > 0 ? 'pill' : 'pill green',
+      homeSent: waiting.length > 0
+        ? waiting.slice(0, 3).map((site) => ({ name: site.name, fact: isNow ? 'À l’instant' : 'Mardi 8 décembre à 9 h', open: () => this.go({ screen: 'sent', sentId: '' }) }))
+        : contacted.slice(0, 3).map((row) => ({ name: row.name, fact: row.short, open: openSent(row.id) })),
       goHome: () => this.go({ screen: 'home' }),
       goHack: () => this.go({ screen: 'list', kind: 'hack', shown: 8, query: '' }),
       goLate: () => this.go({ screen: 'list', kind: 'outdated', shown: 8, query: '' }),
-      goDeadline: () => this.go({ screen: 'list', kind: 'late', shown: 8, query: '' }),
       goListKeep: () => this.go({ screen: 'list' }),
       goSent: () => this.go({ screen: 'sent', sentId: '' }),
-      goAside: () => this.go({ screen: 'aside' }),
-      goAssistant: () => this.go({ screen: 'assistant' }),
       goAssistantTab: () => this.go({ screen: s.turns.length > 0 ? 'thread' : 'assistant' }),
       goHistory: () => this.go({ screen: 'history', historyQuery: '' }),
-      newConvo: () => this.go({ screen: 'assistant', turns: [] }),
+      newConvo: () => this.go({ screen: 'assistant', turns: [], openId: '', archived: this.stash(s) }),
       startHackSeries: () => this.startSeries('hack', 'home'),
       startListSeries: () => this.startSeries(s.kind, 'list'),
       kind: s.kind, pickKind: (event) => this.go({ kind: event.target.value, shown: 8 }),
       optAll: 'Tous les soucis (' + fmt(allCount) + ')', optHack: 'Sites piratés (' + fmt(hackCount) + ')',
       searchOpen: s.searchOpen, toggleSearch: () => this.setState({ searchOpen: !s.searchOpen, query: '' }),
       query: s.query, typeQuery: (event) => this.setState({ query: event.target.value }),
-      canStartSeries: seriesSize > 0 && s.query.trim() === '', seriesLabel: seriesSize > 1 ? 'Écrire aux ' + seriesSize + ' premiers' : 'Écrire au premier',
+      canStartSeries: seriesSize > 0 && s.query.trim() === '', seriesLabel: seriesSize > 1 ? 'Écrire aux ' + seriesSize + ' plus récents' : 'Écrire au plus récent',
       days, hasMore: listed.length > shownSites.length || (totals[s.kind] > listed.length && s.query.trim() === ''),
       showMore: () => this.setState({ shown: s.shown + 8 }),
       sheet, series, fixId: 'fix-' + s.idx,
-      sentIntro: '24 mails partis depuis le 29 novembre. 4 prospects ont ouvert le lien, aucun n’a encore répondu.',
-      sentFilter: s.sentFilter, pickSentFilter: (event) => this.go({ sentFilter: event.target.value }), optSentAll: 'Tous les mails (' + (24 + waiting.length) + ')', sentGroups,
-      ideas: ['write10', 'late', 'opened', 'kinds'].map((key) => ({ label: scripts[key].question, tileCls: 'tile ' + scripts[key].tone, icon: icons[scripts[key].icon], pick: () => this.ask(key) })),
-      recentConvos: convos.slice(0, 3).map((convo, index) => ({ title: convo.title, line: convo.day + ' · ' + convo.line.split(' · ')[0], cls: index === 0 ? 'row first' : 'row', open: openConvo(convo) })),
+      sentGroups,
+      ideas: ['write10', 'late', 'opened', 'kinds'].map((key) => ({ label: scripts[key].question, pick: () => this.ask(key) })),
       turns, historyGroups, hasNoHistory: historyGroups.length === 0, historyQuery: s.historyQuery, typeHistoryQuery: (event) => this.setState({ historyQuery: event.target.value }),
       hasComposer: s.screen === 'assistant' || s.screen === 'thread', inputId: 'assistant-question', draft: s.draft, typeDraft: (event) => this.setState({ draft: event.target.value }),
       submit: (event) => { event.preventDefault(); const text = this.cur().draft.trim(); if (text) this.ask(this.keyFor(text)); },

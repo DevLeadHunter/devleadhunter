@@ -11,49 +11,61 @@ Léo, le 7 décembre : il n'utilise plus que ce module, seulement sur son iPhone
 
 | Ce qu'il voit | La cause | Dans la V2 |
 |---|---|---|
-| « OpenStreetMap ne répond pas » | La recherche de la nuit abandonne à la première erreur du service de cartes (HTTP 502 le 6 décembre à 22 h 31 UTC, 0 site lu), et sa note technique s'affiche telle quelle sur « Mes prospects » pendant 24 h (`index.vue`, `lastSearchNote` ; `open_map.py` ligne 264) | La recherche réessaie toute seule dans la nuit. Si elle échoue quand même, l'accueil le dit en une phrase, sans nom de service : écran « Accueil : une nuit sans recherche » |
+| « OpenStreetMap ne répond pas » | La recherche de la nuit abandonne à la première erreur du service de cartes (HTTP 502 le 6 décembre à 22 h 31 UTC, 0 site lu), et sa note technique s'affiche telle quelle sur « Mes prospects » pendant 24 h (`index.vue`, `lastSearchNote` ; `open_map.py` ligne 264) | La recherche réessaie toute seule dans la nuit. Si elle échoue quand même, une ligne sous le titre de l'accueil, sans nom de service : « Pas de recherche cette nuit, reprise ce soir » |
 | Le filtre n'est pas un sélecteur de l'iPhone | `UiSelectField` du cœur est une liste déroulante dessinée | Un vrai `<select>` : l'iPhone ouvre sa roulette |
-| « Site piraté » choisi, le chiffre reste à 1 900 | `site_service.py` : les chiffres des onglets (`tab_counts`) ne tiennent pas compte du filtre de type | Plus d'onglets. Le chiffre est dans le sélecteur et dans la phrase, et il suit le filtre |
+| « Site piraté » choisi, le chiffre reste à 1 900 | `site_service.py` : les chiffres des onglets (`tab_counts`) ne tiennent pas compte du filtre de type | Plus d'onglets. Le chiffre est dans le sélecteur, et il suit le filtre |
 | « À revoir », il ne le fera jamais | 194 sites : 151 illisibles, 25 qui ne répondent plus, le reste hors sujet | Sortis de l'écran. Le logiciel les relit seul chaque semaine |
 | Pas d'adresse e-mail : ne pas afficher | 1 379 sites, dont 30 piratés | Sortis de l'écran. L'adresse est recherchée à chaque relecture ; trouvée, le site arrive dans « À contacter » |
-| Pas de vue d'un coup d'œil ; la page Veille peu utile | Cinq onglets et une page Veille à trois colonnes pensée pour l'ordinateur | Un accueil : sites piratés, sites pas à jour, contactés, les trois derniers de chaque. La Veille disparaît ; sa seule date utile (PHP 8.2 le 31 décembre) tient en une ligne de l'accueil |
+| Pas de vue d'un coup d'œil ; la page Veille peu utile | Cinq onglets et une page Veille à trois colonnes pensée pour l'ordinateur | Un accueil : sites piratés, sites pas à jour, contactés, avec le chiffre, ce qui est nouveau depuis la nuit et les trois derniers de chacun. La Veille disparaît |
 | « Clients en suivi » : aucun | 0 client en suivi en prod | Retirée de la barre du bas. Elle revient d'elle-même au premier client |
-| Les photos de preuve sont refaites plusieurs fois | Un jeu de photos par notification et un autre par fiche, chacun avec ses règles de reprise (`case_screenshots_service.py`, `notification_detail_service.py`) | Un seul jeu par site, pris à la découverte, montré partout |
-| Mails écrits par l'assistant : la page du prospect doit montrer la preuve | La page publique ne reçoit la photo que si la fiche ou la notification a déjà été ouverte, ce qui n'arrive pas quand tout passe par l'assistant | Aucun mail ne part sans la photo sur la page. Chaque mail relu l'affiche (« Cette photo est déjà sur sa page ») |
-| Pas d'historique dans l'assistant | La conversation ne vit que dans la mémoire de la page (`ModuleAssistantChat.vue`) | Conversations gardées côté serveur : reprises sur l'accueil de l'assistant, page « Conversations » par jour, avec ce que chacune a donné. Le module Missions en profite aussi |
+| Les photos de preuve sont refaites plusieurs fois | Un jeu de photos par notification et un autre par fiche, chacun avec ses règles de reprise (`case_screenshots_service.py`, `notification_detail_service.py`) | Un seul jeu par site, pris à la découverte, montré partout, avec sa date |
+| Mails écrits par l'assistant : la page du prospect doit montrer la preuve | La page publique ne reçoit la photo que si la fiche ou la notification a déjà été ouverte, ce qui n'arrive pas quand tout passe par l'assistant | Aucun mail ne part sans la photo sur la page. C'est une règle du logiciel : rien ne le répète à l'écran |
+| Pas d'historique dans l'assistant | La conversation ne vit que dans la mémoire de la page (`ModuleAssistantChat.vue`) | Conversations gardées côté serveur. Une page « Conversations » comme dans Claude ou ChatGPT : un titre par ligne, rangés par jour, la conversation ouverte surlignée, « Nouvelle », une recherche. Le module Missions en profite aussi |
 
-## Ce que montre la maquette
+## Ce que montre la maquette (état après la troisième passe)
 
 Barre du bas : **Accueil · À contacter · Assistant (bouton orange) · Contactés · Notifications**. Aujourd'hui : Mes prospects · Veille · Assistant · Clients en suivi · Notifications.
 
-- **Accueil** : la phrase de la nuit, puis trois blocs (Sites piratés, Sites pas à jour, Contactés) avec leur chiffre et leurs trois derniers. Un bouton : « Écrire aux 10 plus récents ».
-- **À contacter** : le sélecteur de l'iPhone avec les chiffres, « Écrire aux 10 premiers », puis les sites par jour de découverte, deux lignes chacun (ce qui a été vu, puis l'entreprise et sa ville). Tout en bas, une ligne discrète vers les sites mis de côté.
-- **La fiche** : la preuve d'abord, puis le prix, l'adresse, le site. Le bouton « Écrire le mail » reste collé en bas. Puis le mail, « Programmer pour demain à 9 h » ou « Envoyer maintenant ».
-- **Dix mails à la suite** : un mail à la fois, sous le nom de l'entreprise et la mention « La photo de la preuve est sur sa page ». « Valider », « Pas comme ça » (une remarque, il est réécrit), « Ne pas écrire à ce site ». Puis un seul envoi pour tous.
+Une seule forme de liste dans toute l'appli : le nom de l'entreprise en gras, un fait dessous, dans un bloc. Aucune phrase n'explique le fonctionnement.
 
-**Deuxième passe du 7 décembre** (Léo : « l'état actuel, niveau UX, est impeccable ? aéré, épuré, pas trop d'informations d'un coup ? ») : non, six défauts corrigés. Une seule forme de liste partout (lignes de deux lignes dans un bloc, sans chevron) ; dans « À contacter », plus de prix, d'étiquette ni de « Aussi : … » par site, plus de phrase de comptage ; sur la fiche, plus de phrase d'explication ni de cadres gris ; dans les mails à la suite, la preuve réduite à une mention ; dans « Contactés », la ligne ne répète plus le titre de son groupe ; dans l'assistant, un seul accès à l'historique. Ce qui a quitté la liste (prix, autres soucis, technologie en étiquette) reste sur la fiche.
-- **Contactés** : programmés, ont ouvert le lien, reçu, adresse en erreur. Une fiche avec le fil des événements et le mail parti ; « Écrire une relance ».
-- **Assistant** : suggestions, reprises, historique. « Écris à 10 sites piratés » mène aux dix mails à relire, puis revient dans la conversation.
+- **Accueil** : trois blocs (Sites piratés, Sites pas à jour, Contactés). Chacun : son chiffre, une pastille (« +2 cette nuit », « 4 ont ouvert le lien ») et ses trois derniers. Un seul bouton : « Écrire aux 10 plus récents ».
+- **À contacter** : le sélecteur de l'iPhone avec les chiffres, « Écrire aux 10 plus récents », puis les sites par jour de découverte. La loupe ouvre la recherche.
+- **La fiche** : le nom, ce qui a été vu, la photo de la preuve et sa date, puis quatre lignes sans étiquette (ce qu'on propose et son prix, l'adresse, le site, les autres soucis). « Écrire le mail » reste collé en bas. Puis le mail, « Programmer pour demain à 9 h » ou « Envoyer maintenant ».
+- **Dix mails à la suite** : un mail à la fois sous le nom de l'entreprise, « 3 / 10 ». « Valider », « Pas comme ça » (une remarque, il est réécrit), « Ne pas écrire à ce site ». Puis un seul envoi pour tous.
+- **Contactés** : programmés, ont ouvert le lien, pas encore ouvert, adresse en erreur. Une fiche avec le fil (reçu, lien ouvert, pas encore de réponse) et le mail parti ; « Écrire une relance ».
+- **Assistant** : le bouton orange ouvre une conversation vide, quatre suggestions au-dessus du champ. En haut à gauche « Conversations » ; dans une conversation, « Nouvelle » à droite.
+
+## Les trois passes du 7 décembre
+
+**Deuxième passe** (Léo : « l'état actuel, niveau UX, est impeccable ? aéré, épuré, pas trop d'informations d'un coup ? ») : non, six défauts corrigés (une seule forme de liste, plus de prix ni d'étiquette par ligne, plus de phrase d'explication sur la fiche, la preuve réduite à une mention dans les mails à la suite, plus de répétition du titre de groupe, un seul accès à l'historique).
+
+**Troisième passe** (Léo, mêmes mots, avec le skill `ui-ux-pro-max` et une maquette de référence « aussi clean, même si c'est pas la même DA ») :
+
+- Ses reproches : dans l'assistant, « reprendre, tout voir, en carte, je trouve ça nul » ; « le bouton +, le bouton historique, c'est nul niveau UX » ; « la liste des conversations, on comprend même pas que c'est une liste de conversations », s'inspirer de Claude et de ChatGPT ; « je comprends pas le site mis de côté avec le numéro, la carte » ; « si on met un texte pour expliquer une fonctionnalité, c'est que la fonctionnalité n'est pas assez bien pensée ». Gardé à sa demande : le rangement par date.
+- Ce qui a changé : l'assistant refait (conversation vide avec suggestions, page « Conversations » en titres d'une ligne rangés par jour, boutons avec leur mot) ; l'écran « Sites mis de côté » et sa ligne supprimés ; toutes les phrases d'explication retirées (phrase de la nuit, « la photo est sur sa page », textes après l'envoi, phrase de « Contactés », légendes) ; le sélecteur de « Contactés » retiré (la page est déjà rangée par état) ; la ligne « PHP 8.2 s'arrête le 31 décembre » retirée de l'accueil ; les icônes de couleur retirées des listes ; sur la fiche, les étiquettes (« Son adresse, trouvée sur son site ») remplacées par les valeurs seules.
+- Repris de la référence : un titre de page à 24 px, un libellé discret au-dessus d'un grand chiffre et d'une pastille, des lignes séparées par un filet dans un bloc, 20 px de marge et des lignes d'au moins 68 px, des libellés de section en petites capitales.
+- Règles du skill appliquées : zones de toucher d'au moins 44 px espacées de 8 px, texte courant à 16 px, contraste d'au moins 4,5, une seule famille d'icônes, un seul bouton principal par écran, contour visible au clavier, mouvement coupé si l'iPhone le demande, clair et sombre contrôlés tous les deux.
 
 ## D'où viennent les chiffres
 
 Lus en prod le 7 décembre, en lecture seule : 5 332 sites ; 2 958 à contacter, dont 48 piratés et 2 426 pas à jour (version à risque ou mise à jour en retard, hors piratés) ; 24 mails partis depuis le 29 novembre (18 reçus, 4 liens ouverts, 2 adresses en erreur, aucune réponse) ; 1 379 sans adresse e-mail dont 30 piratés ; 194 à revoir ; 777 sans souci ; 0 client en suivi.
 
-**Inventé** : les noms, les villes, les adresses (le dépôt est public : aucun vrai site n'est associé à ses défauts), la phrase « 1 264 sites lus cette nuit, 2 piratés, 31 pas à jour » (la vraie nuit du 6 décembre n'a rien lu), les heures d'ouverture des liens, les conversations de l'historique, le texte des mails.
+**Inventé** : les noms, les villes, les adresses (le dépôt est public : aucun vrai site n'est associé à ses défauts), « +2 cette nuit » et « +31 cette nuit » (la vraie nuit du 6 décembre n'a rien lu), les heures d'ouverture des liens, les conversations de l'historique, le texte des mails.
 
 ## À trancher par Léo
 
-1. **La ligne « 2 350 sites mis de côté »** en bas de « À contacter » : la garder (elle dit où sont passés les sites) ou ne rien montrer du tout.
-2. **La relance** depuis « Contactés » : la proposer, ou rester à un seul mail par prospect.
-3. **Les 30 sites piratés sans adresse e-mail** : les laisser de côté, ou chercher plus loin (page de contact, mentions légales, fiche Google).
-4. **Programmer à 9 h par défaut**, avec « Envoyer maintenant » en second : ou l'inverse.
-5. **L'historique de l'assistant** : tout garder, ou effacer les conversations de plus de trois mois.
+1. **La relance** depuis « Contactés » : la proposer, ou rester à un seul mail par prospect.
+2. **Les 30 sites piratés sans adresse e-mail** : les laisser hors de l'écran, ou chercher plus loin (page de contact, mentions légales, fiche Google).
+3. **Programmer à 9 h par défaut**, avec « Envoyer maintenant » en second : ou l'inverse.
+4. **L'historique de l'assistant** : tout garder, ou effacer les conversations de plus de trois mois.
+
+Tranché le 7 décembre : pas d'écran ni de ligne « sites mis de côté ».
 
 ## Vérifié, et ce qui ne l'est pas
 
-- Chaque écran rendu hors canevas à 390 × 844, en clair et en sombre (`tools/render_board.js` du dossier `devleadhunter-module-site-care-mockup`, puis une capture Playwright) : aucun débordement.
-- Les parcours joués par script : accueil → dix mails → programmés → contactés ; filtre qui change le chiffre ; une fiche → mail → envoi ; assistant → dix mails → retour dans la conversation → historique ; relance.
-- **Pas vérifié** : les clics dans le canevas publié lui-même (la page demande le compte de Léo ; l'extension Chrome n'était pas connectée ce jour-là).
+- 23 états de l'appli rendus hors canevas à 390 × 844, en clair et en sombre (`tools/render_board.js` du dossier `devleadhunter-module-site-care-mockup`, puis une capture Playwright), tous regardés : aucun débordement.
+- 58 contrôles joués par script : accueil → dix mails → programmés → contactés ; filtre qui change le chiffre ; une fiche → mail → envoi ; assistant → dix mails → retour dans la conversation → liste des conversations (celle qu'on quitte est gardée, celle qu'on rouvre est surlignée, « Nouvelle », recherche) ; relance ; plus aucune des phrases d'explication retirées.
+- **Pas vérifié** : les clics dans le canevas publié lui-même (la page demande le compte de Léo ; l'extension Chrome n'était pas connectée ce jour-là, aux trois passes).
 
 ## Si Léo valide : l'ordre du code
 
