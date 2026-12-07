@@ -1,0 +1,166 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-07T10:00:00Z"
+  },
+  "title": "Entretien de sites · V2 sur téléphone",
+  "launch": {
+    "view": "canvas"
+  },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Accueil : tout en un coup d'œil (à essayer)",
+      "is_interactive": true
+    },
+    "ListePirates.dc.html": {
+      "x": 470,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "À contacter : les sites piratés",
+      "is_interactive": true
+    },
+    "Fiche.dc.html": {
+      "x": 940,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "La fiche : la preuve d'abord",
+      "is_interactive": true
+    },
+    "FicheMail.dc.html": {
+      "x": 1410,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "La fiche : le mail",
+      "is_interactive": true
+    },
+    "Serie.dc.html": {
+      "x": 1880,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Dix mails à la suite : relire",
+      "is_interactive": true
+    },
+    "SerieEnvoi.dc.html": {
+      "x": 2350,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Dix mails à la suite : envoyer",
+      "is_interactive": true
+    },
+    "Contactes.dc.html": {
+      "x": 2820,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Contactés : qui a ouvert",
+      "is_interactive": true
+    },
+    "Assistant.dc.html": {
+      "x": 0,
+      "y": 1400,
+      "w": 390,
+      "h": 844,
+      "title": "Assistant : accueil et reprises",
+      "is_interactive": true
+    },
+    "Conversation.dc.html": {
+      "x": 470,
+      "y": 1400,
+      "w": 390,
+      "h": 844,
+      "title": "Assistant : écrire à 10 sites piratés",
+      "is_interactive": true
+    },
+    "Historique.dc.html": {
+      "x": 940,
+      "y": 1400,
+      "w": 390,
+      "h": 844,
+      "title": "Assistant : toutes les conversations",
+      "is_interactive": true
+    },
+    "PasAJour.dc.html": {
+      "x": 1410,
+      "y": 1400,
+      "w": 390,
+      "h": 844,
+      "title": "À contacter : les sites pas à jour",
+      "is_interactive": true
+    },
+    "MisDeCote.dc.html": {
+      "x": 1880,
+      "y": 1400,
+      "w": 390,
+      "h": 844,
+      "title": "Sites mis de côté",
+      "is_interactive": true
+    },
+    "NuitSansRecherche.dc.html": {
+      "x": 2350,
+      "y": 1400,
+      "w": 390,
+      "h": 844,
+      "title": "Accueil : une nuit sans recherche",
+      "is_interactive": true
+    },
+    "AccueilSombre.dc.html": {
+      "x": 2820,
+      "y": 1400,
+      "w": 390,
+      "h": 844,
+      "title": "Accueil en sombre",
+      "is_interactive": true
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "ListePirates.dc.html",
+    "Fiche.dc.html",
+    "FicheMail.dc.html",
+    "Serie.dc.html",
+    "SerieEnvoi.dc.html",
+    "Contactes.dc.html",
+    "Assistant.dc.html",
+    "Conversation.dc.html",
+    "Historique.dc.html",
+    "PasAJour.dc.html",
+    "MisDeCote.dc.html",
+    "NuitSansRecherche.dc.html",
+    "AccueilSombre.dc.html"
+  ],
+  "notes": {
+    "titreParcours": {
+      "x": 0,
+      "y": -300,
+      "text": "Trouver, prouver, écrire : le parcours de tous les jours",
+      "kind": "title1",
+      "maxW": 3200
+    },
+    "titreAssistant": {
+      "x": 0,
+      "y": 1100,
+      "text": "L'assistant avec son historique, et le reste",
+      "kind": "title1",
+      "maxW": 3200
+    },
+    "commentEssayer": {
+      "x": 3320,
+      "y": 0,
+      "w": 420,
+      "fill": "orange",
+      "text": "Comment essayer\n\nAppuyez sur Lecture sur le premier écran : c'est une seule appli, tout se touche (barre du bas, listes, filtres, mails).\n\nLes autres écrans sont la même appli, ouverte à un autre endroit.\n\nLe menu et la cloche ne changent pas : ils ne réagissent pas ici.\n\nLes chiffres sont ceux de la prod du 7 décembre. Les noms, les villes et les adresses sont inventés."
+    }
+  },
+  "designSystems": []
+}
