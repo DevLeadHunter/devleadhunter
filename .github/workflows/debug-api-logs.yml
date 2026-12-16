@@ -24,7 +24,7 @@ jobs:
             echo "===== local port check ====="
             curl -s -o /dev/null -w "localhost:8005 -> %{http_code}\n" http://127.0.0.1:8005/docs || true
             echo "===== outgoing mail port (25) ====="
-            for mail_host in mx1.mail.ovh.net gmail-smtp-in.l.google.com; do (timeout 8 bash -c "exec 3<>/dev/tcp/$mail_host/25 && head -c 80 <&3" 2>/dev/null && echo " <- $mail_host answers") || echo "$mail_host: port 25 closed"; done
+            for mail_host in mx1.mail.ovh.net gmail-smtp-in.l.google.com; do timeout 8 bash -c "exec 3<>/dev/tcp/$mail_host/25 && read -t 5 -r greeting <&3; echo \"$mail_host: \${greeting:-no greeting}\"" 2>/dev/null || echo "$mail_host: port 25 closed"; done
             echo "===== memory ====="
             free -m || true
             echo "===== top 15 processes by memory ====="
