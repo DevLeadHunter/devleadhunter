@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from typing import Any, ClassVar
 
 import httpx
-from PIL import Image
+from PIL import Image, ImageChops
 
 from core.config import settings
 from services.r2_storage_service import r2_storage
@@ -74,6 +74,7 @@ class _ScreenView:
     strategy: str
     visible_height: int
     keeps_full_page: bool
+    is_cut_to_its_content: bool = False
 
 
 class SiteScreenshotService:
@@ -88,8 +89,10 @@ class SiteScreenshotService:
         _ScreenView(view="mobile", strategy="mobile", visible_height=840, keeps_full_page=False),
     )
     PROBLEM_VIEW: ClassVar[_ScreenView] = _ScreenView(
-        view="problem", strategy="desktop", visible_height=900, keeps_full_page=True
+        view="problem", strategy="desktop", visible_height=900, keeps_full_page=True, is_cut_to_its_content=True
     )
+    BLANK_TOLERANCE: ClassVar[int] = 32
+    BLANK_MARGIN: ClassVar[int] = 24
     _FAILURE_SENTENCES_BY_LIGHTHOUSE_ERROR: ClassVar[dict[str, str]] = {
         "INSECURE_DOCUMENT_REQUEST": (
             "Le navigateur refuse d’ouvrir la page : son certificat de sécurité n’est pas valable."
@@ -233,11 +236,34 @@ class SiteScreenshotService:
                 page: Image.Image = image.convert("RGB")
         except (OSError, ValueError) as error:
             raise SiteScreenshotError("Google n’a pas rendu de capture lisible.") from error
+        if view.is_cut_to_its_content:
+            page = self._without_blank_edges(page)
         width, height = page.size
         visible: bytes = self._webp(page.crop((0, 0, width, min(height, view.visible_height))))
         if not view.keeps_full_page or height <= view.visible_height:
             return visible, None
         return visible, self._webp(page.crop((0, 0, width, min(height, self.FULL_PAGE_MAXIMUM_HEIGHT))))
+
+    def _without_blank_edges(self, page: Image.Image) -> Image.Image:
+        """A page cut around what it shows, a margin kept: a short page is photographed on a tall white canvas."""
+        background: Image.Image = Image.new("RGB", page.size, page.getpixel((0, 0)))
+        marks: Image.Image = (
+            ImageChops.difference(page, background)
+            .convert("L")
+            .point(lambda level: 255 if level > self.BLANK_TOLERANCE else 0)
+        )
+        content_box: tuple[int, int, int, int] | None = marks.getbbox()
+        if content_box is None:
+            return page
+        left, top, right, bottom = content_box
+        return page.crop(
+            (
+                max(left - self.BLANK_MARGIN, 0),
+                max(top - self.BLANK_MARGIN, 0),
+                min(right + self.BLANK_MARGIN, page.width),
+                min(bottom + self.BLANK_MARGIN, page.height),
+            )
+        )
 
     def _webp(self, image: Image.Image) -> bytes:
         """An image encoded as WebP."""

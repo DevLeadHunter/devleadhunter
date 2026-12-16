@@ -13,7 +13,7 @@ from typing import Any, ClassVar
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from PIL import Image
+from PIL import Image, ImageDraw
 from sqlalchemy import Column, Integer, MetaData, String, Table, inspect
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
@@ -1186,6 +1186,18 @@ class TestTheScreenshots:
         assert Image.open(io.BytesIO(desktop_top)).size == (1350, 860)
         assert desktop_page is not None and Image.open(io.BytesIO(desktop_page)).size == (1350, 2400)
         assert (Image.open(io.BytesIO(mobile_top)).size, mobile_page) == ((1350, 840), None)
+
+    def test_the_photograph_of_a_problem_keeps_only_its_frame_and_a_margin(self) -> None:
+        page = Image.new("RGB", (1350, 940), "white")
+        ImageDraw.Draw(page).rectangle((24, 24, 463, 299), outline="red", width=4)
+        page.putpixel((900, 700), (250, 250, 250))
+        buffer = io.BytesIO()
+        page.save(buffer, format="PNG")
+        service = SiteScreenshotService()
+
+        top, whole = service._cut(buffer.getvalue(), service.PROBLEM_VIEW)  # pyright: ignore[reportPrivateUsage]
+
+        assert (Image.open(io.BytesIO(top)).size, whole) == ((488, 324), None)
 
     @pytest.mark.parametrize("does_google_answer", [True, False], ids=["photographed", "google-fails"])
     def test_the_page_of_a_problem_leaves_the_bucket_once_photographed(

@@ -35,7 +35,7 @@
           :src="problemScreenshot.url"
           :alt="`${props.siteName}, ${problemScreenshot.label.toLowerCase()}`"
           loading="lazy"
-          class="aspect-[1350/900] w-full rounded-lg border border-[var(--app-red)] bg-[var(--app-surface-2)] object-cover object-top transition-opacity group-hover:opacity-90"
+          class="h-auto w-full rounded-lg border border-[var(--app-red)] bg-[var(--app-surface-2)] transition-opacity group-hover:opacity-90"
         />
         <span class="text-[11px] font-medium text-[var(--app-red)]">{{ problemScreenshot.label }}</span>
       </button>
