@@ -30,6 +30,7 @@ from core.product_modules.notification_detail import (
     NotificationDetail,
     NotificationEmailRequest,
     NotificationProblemPhotograph,
+    NotificationProblemView,
     ProspectEmailBrief,
     StoredNotification,
 )
@@ -490,7 +491,13 @@ class NotificationDetailService:
         )
 
     def latest_problem_photograph(
-        self, db: Session, *, user_id: int, module_key: str, case_key: str
+        self,
+        db: Session,
+        *,
+        user_id: int,
+        module_key: str,
+        case_key: str,
+        problem_view: NotificationProblemView | None = None,
     ) -> NotificationProblemPhotograph | None:
         """
         The newest photograph the core took of a case's problem, for a module to show it elsewhere.
@@ -500,6 +507,8 @@ class NotificationDetailService:
             user_id: The owner of the case.
             module_key: The module of the case.
             case_key: The case, as the module keys it.
+            problem_view: The problem as the case shows it now, so a photograph of another problem of the case, or
+                taken before the photographs changed, is left out; None for the newest photograph whatever it shows.
 
         Returns:
             The newer of the photographs taken for its notifications and for the module's page of it, None when
@@ -517,12 +526,13 @@ class NotificationDetailService:
             .limit(self.PHOTOGRAPH_SEARCH_DEPTH)
         ).scalars()
         for attachments in stored_attachments:
-            entry: CaseScreenshots | None = CaseScreenshots.read((attachments or {}).get(case_key))
-            from_notifications = entry.problem_photograph() if entry is not None else None
+            from_notifications = CaseScreenshotsService.photograph_showing(
+                CaseScreenshots.read((attachments or {}).get(case_key)), problem_view
+            )
             if from_notifications is not None:
                 break
         from_page: NotificationProblemPhotograph | None = case_screenshots_service.page_problem_photograph(
-            db, user_id=user_id, module_key=module_key, case_key=case_key
+            db, user_id=user_id, module_key=module_key, case_key=case_key, problem_view=problem_view
         )
         photographs: list[NotificationProblemPhotograph] = [
             photograph for photograph in (from_notifications, from_page) if photograph is not None

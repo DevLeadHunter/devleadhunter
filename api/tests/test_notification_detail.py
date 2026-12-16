@@ -32,6 +32,7 @@ from core.product_modules.notification_detail import (
     NotificationDetail,
     NotificationEmailAction,
     NotificationEmailRequest,
+    NotificationProblemPhotograph,
     NotificationProblemView,
     ProspectEmailBrief,
     ProspectEmailSender,
@@ -1339,3 +1340,37 @@ def test_a_module_finds_the_newest_photograph_of_its_case_s_problem(
         taken_at,
     )
     assert other_case is None
+
+
+def test_a_module_finds_the_photograph_of_the_problem_its_case_shows_now(
+    db: Session, owner: User, service: NotificationDetailService
+) -> None:
+    for day, label in ((28, "Ce qui est caché dans la page"), (29, "Les articles publiés sur le site")):
+        _notification(
+            db,
+            owner,
+            attachments={
+                _CASE_KEY: {
+                    "status": "ready",
+                    "version": CaseScreenshotsService.CAPTURE_VERSION,
+                    "started_at": datetime(2026, 11, day, 22, 0).isoformat(),
+                    "items": [{"view": "problem", "label": label, "url": f"https://bucket.example/{day}.webp"}],
+                }
+            },
+        )
+
+    def photograph_of(label: str | None) -> NotificationProblemPhotograph | None:
+        return service.latest_problem_photograph(
+            db,
+            user_id=owner.id,
+            module_key="fake-module",
+            case_key=_CASE_KEY,
+            problem_view=NotificationProblemView(label=label) if label is not None else None,
+        )
+
+    whatever_it_shows: NotificationProblemPhotograph | None = photograph_of(None)
+    of_the_hidden_block: NotificationProblemPhotograph | None = photograph_of("Ce qui est caché dans la page")
+
+    assert whatever_it_shows is not None and whatever_it_shows.url == "https://bucket.example/29.webp"
+    assert of_the_hidden_block is not None and of_the_hidden_block.url == "https://bucket.example/28.webp"
+    assert photograph_of("Les lignes ajoutées à robots.txt") is None

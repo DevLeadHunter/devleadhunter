@@ -110,7 +110,8 @@ class NotificationProblemView:
     A photograph of the problem itself, for a problem a plain photograph of the site does not show (hidden links).
 
     Attributes:
-        label: What the photograph shows (« Ce qui est caché dans la page d’accueil »).
+        label: What the photograph shows (« Ce qui est caché dans la page d’accueil »). It names the problem: a
+            photograph kept under another label is taken again.
         data: What the module needs to build the page to photograph, which only it reads.
     """
 
@@ -127,11 +128,13 @@ class NotificationProblemPhotograph:
         url: The top of the photographed page.
         full_url: The whole page, None when only the top is kept.
         taken_at: When it was taken (naive UTC).
+        label: What it shows, as the module named the problem when it was taken; None when no name was kept.
     """
 
     url: str
     full_url: str | None
     taken_at: datetime
+    label: str | None = None
 
 
 @dataclass(frozen=True)

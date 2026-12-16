@@ -220,6 +220,48 @@ class TestThePhotographsOfACasePage:
 
         assert photograph is None
 
+    def test_a_problem_that_became_another_is_photographed_again(
+        self, service: CaseScreenshotsService, db: Session, owner: User, folders_photographed: list[str]
+    ) -> None:
+        other_problem: NotificationProblemView = NotificationProblemView(
+            label="Les articles publiés sur le site", data={"point_key": "hacked"}
+        )
+
+        async def photograph_now(problem_view: NotificationProblemView) -> NotificationProblemPhotograph | None:
+            return await service.problem_photograph_now(
+                db,
+                user_id=owner.id,
+                module_key=_MODULE_KEY,
+                case_key=_CASE_KEY,
+                website_url=_WEBSITE,
+                problem_view=problem_view,
+                patience=timedelta(seconds=5),
+            )
+
+        first: NotificationProblemPhotograph | None = asyncio.run(photograph_now(_PROBLEM))
+        _age_the_photographs(db, timedelta(hours=2))
+        shown_with_the_other: dict[str, Any] = _page(service, db, owner, other_problem)
+        of_the_other: NotificationProblemPhotograph | None = asyncio.run(photograph_now(other_problem))
+
+        assert first is not None and first.label == "Ce qui est caché dans la page d’accueil"
+        assert shown_with_the_other["status"] == "pending"
+        assert of_the_other is not None and of_the_other.label == "Les articles publiés sur le site"
+        assert len(folders_photographed) == 2
+
+    def test_photographs_of_an_older_version_are_taken_again(
+        self, service: CaseScreenshotsService, db: Session, owner: User, folders_photographed: list[str]
+    ) -> None:
+        _page(service, db, owner, _PROBLEM)
+        row: ModuleCaseScreenshots = db.query(ModuleCaseScreenshots).one()
+        db.refresh(row)
+        row.entry = {**row.entry, "version": CaseScreenshotsService.CAPTURE_VERSION - 1}
+        db.commit()
+
+        reopened: dict[str, Any] = _page(service, db, owner, _PROBLEM)
+
+        assert reopened["status"] == "pending"
+        assert len(folders_photographed) == 2
+
     def test_a_problem_that_appeared_is_photographed_but_not_twice_within_the_hour(
         self, service: CaseScreenshotsService, db: Session, owner: User, folders_photographed: list[str]
     ) -> None:
@@ -286,8 +328,19 @@ class TestThePhotographsOfACasePage:
             db, user_id=owner.id, module_key=_MODULE_KEY, case_key=_CASE_KEY
         )
 
+        of_another_problem: NotificationProblemPhotograph | None = (
+            NotificationDetailService().latest_problem_photograph(
+                db,
+                user_id=owner.id,
+                module_key=_MODULE_KEY,
+                case_key=_CASE_KEY,
+                problem_view=NotificationProblemView(label="Les articles publiés sur le site"),
+            )
+        )
+
         assert from_the_notification is not None and from_the_notification.url == "https://bucket.example/old.webp"
         assert from_the_page is not None and from_the_page.url.endswith(f"{_CASE_KEY}-problem.webp")
+        assert of_another_problem is None
 
     def test_the_photographs_of_a_page_not_opened_for_ninety_days_are_deleted_with_their_files(
         self,

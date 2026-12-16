@@ -44,10 +44,14 @@ chargement est écarté (raison visible sur la page Modules) et le cœur tourne 
   `module_case_screenshots` (dossier `images/cases/{module}/{utilisateur}`, `services/case_screenshots_service.py`) :
   ses notifications et la page du module (la fiche d'un site, `case_screenshots_service.page_screenshots`) montrent ce
   même jeu, avec le moment de la prise (`taken_at`). Il est pris quand le cas est signalé ou ouvert pour la première
-  fois, repris seulement quand le site ou son problème change, effacé après 90 jours sans ouverture ; les
-  notifications d'avant cette règle gardent les photos prises pour elles. Un module retrouve la photo du problème avec
-  `notification_detail_service.latest_problem_photograph` (la page envoyée au prospect), ou la fait prendre sur-le-champ
-  avec `case_screenshots_service.problem_photograph_now` avant d'envoyer un mail qui promet cette preuve. Le mail écrit
+  fois, repris seulement quand le site ou son problème change (le `label` du `problem_view` n'est plus celui de la
+  photo gardée) ou que `CAPTURE_VERSION` monte, effacé après 90 jours sans ouverture ; les notifications d'avant cette
+  règle gardent les photos prises pour elles. Un module retrouve la photo du problème avec
+  `notification_detail_service.latest_problem_photograph` (la page envoyée au prospect ; avec `problem_view`, seule
+  une photo de ce problème-là est rendue), ou la fait prendre sur-le-champ avec
+  `case_screenshots_service.problem_photograph_now` avant d'envoyer un mail qui promet cette preuve. Une photo reprise
+  efface les fichiers de la précédente : un module qui garde une photo avec ce qu'il a envoyé en fait sa copie
+  (`r2_storage.copy_public_object` vers `r2_storage.kept_screenshots_folder`, jamais purgé). Le mail écrit
   pour un cas est gardé sur la notification (`notifications.email_drafts`) jusqu'à son envoi ; Claude l'écrit en tâche
   de fond, qu'un volet fermé n'arrête pas. Le module reçoit l'heure d'écriture de chaque mail gardé
   (`StoredNotification.emails_written_at`). Un mail programmé pour plus tard passe par les envois programmés du cœur

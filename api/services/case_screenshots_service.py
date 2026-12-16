@@ -50,7 +50,7 @@ class CaseScreenshots:
         started_at: When the photographs were asked for.
         items: Each photograph: its view, label, addresses and bucket keys.
         failure: Why none could be taken, when they failed.
-        version: The version of the photographs; an older one lacks the photograph of the problem.
+        version: The version of the photographs; an older one is taken again.
     """
 
     status: str
@@ -138,11 +138,30 @@ class CaseScreenshots:
         for item in self.items:
             url: object = item.get("url")
             full_url: object = item.get("full_url")
+            label: object = item.get("label")
             if item.get("view") == "problem" and isinstance(url, str):
                 return NotificationProblemPhotograph(
-                    url=url, full_url=full_url if isinstance(full_url, str) else None, taken_at=self.started_at
+                    url=url,
+                    full_url=full_url if isinstance(full_url, str) else None,
+                    taken_at=self.started_at,
+                    label=label if isinstance(label, str) else None,
                 )
         return None
+
+    def shows(self, problem_view: NotificationProblemView | None) -> bool:
+        """
+        Whether the photographs show a problem as it is asked for.
+
+        Args:
+            problem_view: The problem to photograph, None when the case shows none.
+
+        Returns:
+            True when they hold the photograph of that very problem, or none when none is asked for.
+        """
+        photograph: NotificationProblemPhotograph | None = self.problem_photograph()
+        if photograph is None or problem_view is None:
+            return photograph is None and problem_view is None
+        return photograph.label == problem_view.label
 
     def age(self, now: datetime) -> timedelta | None:
         """
@@ -160,7 +179,7 @@ class CaseScreenshots:
 class CaseScreenshotsService:
     """Takes the photographs of a module's cases, and keeps those of the module's own pages of them."""
 
-    CAPTURE_VERSION: ClassVar[int] = 2
+    CAPTURE_VERSION: ClassVar[int] = 3
     CONCURRENT_CAPTURES: ClassVar[int] = 2
     PENDING_STALE_AFTER: ClassVar[timedelta] = timedelta(minutes=6)
     FAILURE_RETRIED_AFTER: ClassVar[timedelta] = timedelta(hours=1)
@@ -282,7 +301,13 @@ class CaseScreenshotsService:
         return NotificationScreenshotsOut(status="pending")
 
     def page_problem_photograph(
-        self, db: Session, *, user_id: int, module_key: str, case_key: str
+        self,
+        db: Session,
+        *,
+        user_id: int,
+        module_key: str,
+        case_key: str,
+        problem_view: NotificationProblemView | None = None,
     ) -> NotificationProblemPhotograph | None:
         """
         The photograph of a case's problem kept for the module's own page of it.
@@ -292,13 +317,34 @@ class CaseScreenshotsService:
             user_id: The owner of the case.
             module_key: The module of the case.
             case_key: The case.
+            problem_view: The problem asked for, None for the photograph whatever it shows.
 
         Returns:
-            The photograph, None when the page holds none.
+            The photograph, None when the page holds none, or none of that problem.
         """
         row: ModuleCaseScreenshots | None = self._page_row(db, user_id, module_key, case_key)
-        entry: CaseScreenshots | None = CaseScreenshots.read(row.entry) if row is not None else None
-        return entry.problem_photograph() if entry is not None else None
+        return self.photograph_showing(CaseScreenshots.read(row.entry) if row is not None else None, problem_view)
+
+    @classmethod
+    def photograph_showing(
+        cls, entry: CaseScreenshots | None, problem_view: NotificationProblemView | None
+    ) -> NotificationProblemPhotograph | None:
+        """
+        The photograph of the problem that photographs hold.
+
+        Args:
+            entry: The photographs of a case, None when there are none.
+            problem_view: The problem asked for, None for the photograph whatever it shows.
+
+        Returns:
+            The photograph; when a problem is asked for, only one of that very problem taken as they are today.
+        """
+        if entry is None:
+            return None
+        if problem_view is None:
+            return entry.problem_photograph()
+        is_of_that_problem: bool = entry.version >= cls.CAPTURE_VERSION and entry.shows(problem_view)
+        return entry.problem_photograph() if is_of_that_problem else None
 
     def has_page_screenshots(self, db: Session, *, user_id: int, module_key: str, case_key: str) -> bool:
         """
@@ -327,7 +373,7 @@ class CaseScreenshotsService:
         patience: timedelta,
     ) -> NotificationProblemPhotograph | None:
         """
-        The photograph of a case's problem, taken on the spot when the case holds none yet.
+        The photograph of a case's problem, taken on the spot when the case holds none of that problem yet.
 
         The database connection is given back while the photograph is taken; a capture already running is waited
         for rather than started twice.
@@ -345,7 +391,7 @@ class CaseScreenshotsService:
             The photograph, None when it could not be taken in that time.
         """
         stored_photograph: NotificationProblemPhotograph | None = self._read_stored_problem_photograph(
-            db, user_id, module_key, case_key, website_url
+            db, user_id, module_key, case_key, website_url, problem_view
         )
         if stored_photograph is not None:
             return stored_photograph
@@ -358,7 +404,7 @@ class CaseScreenshotsService:
         while page_key in self._pages_being_photographed and loop.time() < deadline:
             await asyncio.sleep(self._CAPTURE_POLL_SECONDS)
         db.expire_all()
-        return self._read_stored_problem_photograph(db, user_id, module_key, case_key, website_url)
+        return self._read_stored_problem_photograph(db, user_id, module_key, case_key, website_url, problem_view)
 
     def purge_unopened_pages(self) -> None:
         """Delete the photographs of the cases whose page was not opened for 90 days, and their files (never raises)."""
@@ -396,22 +442,27 @@ class CaseScreenshotsService:
             return NotificationScreenshotsOut(status="pending") if is_still_running else None
         if entry.status == "failed":
             return NotificationScreenshotsOut(status="failed", failure=entry.failure) if is_recent_attempt else None
-        is_problem_photograph_up_to_date: bool = (entry.problem_photograph() is not None) == (problem_view is not None)
-        if is_problem_photograph_up_to_date or is_recent_attempt:
+        if entry.shows(problem_view) or is_recent_attempt:
             return NotificationScreenshotsOut(
                 status="ready", items=entry.screenshots_to_show(), taken_at=entry.started_at
             )
         return None
 
     def _read_stored_problem_photograph(
-        self, db: Session, user_id: int, module_key: str, case_key: str, website_url: str
+        self,
+        db: Session,
+        user_id: int,
+        module_key: str,
+        case_key: str,
+        website_url: str,
+        problem_view: NotificationProblemView,
     ) -> NotificationProblemPhotograph | None:
-        """The photograph of a case's problem kept for its site as it is today, None when the set holds none."""
+        """The photograph kept of a case's problem as it is today, None when the set holds none or another's."""
         row: ModuleCaseScreenshots | None = self._page_row(db, user_id, module_key, case_key)
         entry: CaseScreenshots | None = CaseScreenshots.read(row.entry) if row is not None else None
         if entry is None or entry.website_url != website_url:
             return None
-        return entry.problem_photograph()
+        return self.photograph_showing(entry, problem_view)
 
     async def _start_page_capture(
         self,

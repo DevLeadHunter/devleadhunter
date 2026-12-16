@@ -300,6 +300,20 @@ class R2StorageService:
         return f"{cls.IMAGES_CASES_PREFIX}/{module_key}/{user_id}"
 
     @classmethod
+    def kept_screenshots_folder(cls, module_key: str, user_id: int) -> str:
+        """
+        Build the folder of the screenshots a product module keeps with what it sent (the page of a first message).
+
+        Args:
+            module_key: The module.
+            user_id: The owner of the cases.
+
+        Returns:
+            The folder, without a trailing slash; nothing in it is ever purged.
+        """
+        return f"{cls.case_screenshots_folder(module_key, user_id)}/kept"
+
+    @classmethod
     def screenshot_key(cls, folder: str, case_key: str, view: str) -> str:
         """
         Build the key of a screenshot of a case.
@@ -452,6 +466,29 @@ class R2StorageService:
             return True
         except ClientError:
             return False
+
+    def copy_public_object(self, url: str, key: str) -> str:
+        """
+        Copy an object of the bucket to another key, server-side.
+
+        Args:
+            url: The public URL of the object to copy.
+            key: The key of the copy.
+
+        Returns:
+            The public URL of the copy.
+
+        Raises:
+            ValueError: The URL does not read an object of the bucket.
+        """
+        bucket_url: str = self.public_url("")
+        if not url.startswith(bucket_url):
+            raise ValueError(f"{url} n’est pas un fichier du bucket")
+        bucket: str = self.bucket_name()
+        self._client_or_fail().copy_object(
+            Bucket=bucket, Key=key, CopySource={"Bucket": bucket, "Key": url.removeprefix(bucket_url)}
+        )
+        return self.public_url(key)
 
     def delete(self, key: str) -> None:
         """
