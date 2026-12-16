@@ -79,7 +79,7 @@ jobs:
           test -f api/requirements.txt && echo "requirements.txt exists" || echo "requirements.txt missing"
 
       - name: 🧱 Ensure target structure (SSH)
-        uses: appleboy/ssh-action@v0.1.6
+        uses: appleboy/ssh-action@v1.2.0
         with:
           host: ${{ secrets.SSH_HOST }}
           port: ${{ secrets.SSH_PORT }}
@@ -95,7 +95,7 @@ jobs:
             sudo chown -R $USER:$USER "$TARGET_DIR"
 
       - name: 📤 Upload API sources (SCP)
-        uses: appleboy/scp-action@v0.1.4
+        uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ secrets.SSH_HOST }}
           port: ${{ secrets.SSH_PORT }}
@@ -106,7 +106,7 @@ jobs:
           target: /var/www/api.devleadhunter.dibodev.fr/html
 
       - name: 🐍 Create/Update venv & install deps (SSH)
-        uses: appleboy/ssh-action@v0.1.6
+        uses: appleboy/ssh-action@v1.2.0
         with:
           host: ${{ secrets.SSH_HOST }}
           port: ${{ secrets.SSH_PORT }}
@@ -135,7 +135,7 @@ jobs:
             deactivate
 
       - name: ⚙️ Create .env file (SSH)
-        uses: appleboy/ssh-action@v0.1.6
+        uses: appleboy/ssh-action@v1.2.0
         with:
           host: ${{ secrets.SSH_HOST }}
           port: ${{ secrets.SSH_PORT }}
@@ -230,7 +230,7 @@ jobs:
             EOF
 
       - name: 🧬 Run database migrations (SSH)
-        uses: appleboy/ssh-action@v0.1.6
+        uses: appleboy/ssh-action@v1.2.0
         with:
           host: ${{ secrets.SSH_HOST }}
           port: ${{ secrets.SSH_PORT }}
@@ -247,7 +247,7 @@ jobs:
             ../.venv/bin/python migrations/run_migrations.py
 
       - name: 🗄️ Run database seeders (SSH)
-        uses: appleboy/ssh-action@v0.1.6
+        uses: appleboy/ssh-action@v1.2.0
         with:
           host: ${{ secrets.SSH_HOST }}
           port: ${{ secrets.SSH_PORT }}
@@ -262,7 +262,7 @@ jobs:
             ../.venv/bin/python init_db.py
 
       - name: ⚙️ Configure/restart systemd service (SSH)
-        uses: appleboy/ssh-action@v0.1.6
+        uses: appleboy/ssh-action@v1.2.0
         with:
           host: ${{ secrets.SSH_HOST }}
           port: ${{ secrets.SSH_PORT }}
@@ -297,7 +297,7 @@ jobs:
       # Sans ce check, un crash au boot (ex. SyntaxError) laisse le service en
       # crashloop et le deploy vert — c'est arrivé 2 jours sans que personne ne le voie.
       - name: 🩺 Health check API (SSH)
-        uses: appleboy/ssh-action@v0.1.6
+        uses: appleboy/ssh-action@v1.2.0
         with:
           host: ${{ secrets.SSH_HOST }}
           port: ${{ secrets.SSH_PORT }}
@@ -318,7 +318,7 @@ jobs:
             exit 1
 
       - name: 🔄 Test & reload Nginx (SSH)
-        uses: appleboy/ssh-action@v0.1.6
+        uses: appleboy/ssh-action@v1.2.0
         with:
           host: ${{ secrets.SSH_HOST }}
           port: ${{ secrets.SSH_PORT }}
