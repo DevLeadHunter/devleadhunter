@@ -711,6 +711,24 @@ class TestTheEmailWhileItIsWritten:
         assert steps[1] == NotificationEmailDraftProgress(subject="Objet 1", body="Bonjour,")
         assert dict(row.email_drafts or {})[_CASE_KEY]["subject"] == "Objet 1"
 
+    def test_a_module_is_told_when_the_email_kept_for_a_case_was_written(
+        self,
+        db: Session,
+        owner: User,
+        service: NotificationDetailService,
+        fake_module: _FakeModule,
+        emails_written: list[ProspectEmailBrief],
+    ) -> None:
+        row = _notification(db, owner)
+        before_any_email: dict[str, datetime] = service.stored(row).emails_written_at
+
+        _followed(service, db, row, _CASE_KEY)
+
+        db.refresh(row)
+        written_at: datetime = service.stored(row).emails_written_at[_CASE_KEY]
+        assert before_any_email == {}
+        assert row.created_at <= written_at <= naive_utc_now()
+
     def test_a_drawer_opened_meanwhile_follows_the_same_writing_and_closing_it_never_stops_it(
         self,
         db: Session,

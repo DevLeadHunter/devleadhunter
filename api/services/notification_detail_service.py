@@ -179,6 +179,11 @@ class NotificationDetailService:
             url=row.url,
             payload=dict(row.payload or {}),
             created_at=row.created_at,
+            emails_written_at={
+                case_key: datetime.fromisoformat(draft["written_at"])
+                for case_key, draft in (row.email_drafts or {}).items()
+                if isinstance(draft, dict) and isinstance(draft.get("written_at"), str)  # pyright: ignore[reportUnknownMemberType]
+            },
         )
 
     @staticmethod

@@ -33,6 +33,8 @@ class StoredNotification:
         url: The dashboard link it carried.
         payload: What the module said it is about when it raised it; empty for a notification raised before.
         created_at: When it was raised (naive UTC).
+        emails_written_at: When the email kept for each of its cases was written (naive UTC), by case key; a case
+            without a kept email has none.
     """
 
     id: int
@@ -43,6 +45,7 @@ class StoredNotification:
     url: str
     payload: dict[str, Any]
     created_at: datetime
+    emails_written_at: dict[str, datetime] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
