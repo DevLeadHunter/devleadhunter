@@ -50,7 +50,7 @@ class CaseScreenshots:
         started_at: When the photographs were asked for.
         items: Each photograph: its view, label, addresses and bucket keys.
         failure: Why none could be taken, when they failed.
-        version: The version of the photographs; an older one is taken again.
+        version: The version of the photographs; an older one of a case with a problem is taken again.
     """
 
     status: str
@@ -179,7 +179,7 @@ class CaseScreenshots:
 class CaseScreenshotsService:
     """Takes the photographs of a module's cases, and keeps those of the module's own pages of them."""
 
-    CAPTURE_VERSION: ClassVar[int] = 3
+    CAPTURE_VERSION: ClassVar[int] = 4
     CONCURRENT_CAPTURES: ClassVar[int] = 2
     PENDING_STALE_AFTER: ClassVar[timedelta] = timedelta(minutes=6)
     FAILURE_RETRIED_AFTER: ClassVar[timedelta] = timedelta(hours=1)
@@ -435,7 +435,8 @@ class CaseScreenshotsService:
         """The photographs of a page to show as they are, None when they must be taken again."""
         age: timedelta | None = entry.age(now)
         is_recent_attempt: bool = age is not None and age < self.FAILURE_RETRIED_AFTER
-        if entry.website_url != website_url or entry.version < self.CAPTURE_VERSION:
+        is_older_photograph_of_a_problem: bool = entry.version < self.CAPTURE_VERSION and problem_view is not None
+        if entry.website_url != website_url or is_older_photograph_of_a_problem:
             return None
         if entry.status == "pending":
             is_still_running: bool = age is not None and age < self.PENDING_STALE_AFTER

@@ -248,19 +248,29 @@ class TestThePhotographsOfACasePage:
         assert of_the_other is not None and of_the_other.label == "Les articles publiés sur le site"
         assert len(folders_photographed) == 2
 
-    def test_photographs_of_an_older_version_are_taken_again(
-        self, service: CaseScreenshotsService, db: Session, owner: User, folders_photographed: list[str]
+    @pytest.mark.parametrize(
+        ("problem_view", "reopened_status", "captures"), [(_PROBLEM, "pending", 2), (None, "ready", 1)]
+    )
+    def test_photographs_of_an_older_version_are_taken_again_only_for_a_problem(
+        self,
+        service: CaseScreenshotsService,
+        db: Session,
+        owner: User,
+        folders_photographed: list[str],
+        problem_view: NotificationProblemView | None,
+        reopened_status: str,
+        captures: int,
     ) -> None:
-        _page(service, db, owner, _PROBLEM)
+        _page(service, db, owner, problem_view)
         row: ModuleCaseScreenshots = db.query(ModuleCaseScreenshots).one()
         db.refresh(row)
         row.entry = {**row.entry, "version": CaseScreenshotsService.CAPTURE_VERSION - 1}
         db.commit()
 
-        reopened: dict[str, Any] = _page(service, db, owner, _PROBLEM)
+        reopened: dict[str, Any] = _page(service, db, owner, problem_view)
 
-        assert reopened["status"] == "pending"
-        assert len(folders_photographed) == 2
+        assert reopened["status"] == reopened_status
+        assert len(folders_photographed) == captures
 
     def test_a_problem_that_appeared_is_photographed_but_not_twice_within_the_hour(
         self, service: CaseScreenshotsService, db: Session, owner: User, folders_photographed: list[str]
