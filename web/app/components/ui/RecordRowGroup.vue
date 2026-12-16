@@ -1,7 +1,9 @@
 <template>
   <div class="overflow-hidden rounded-2xl border border-[var(--app-line)] bg-[var(--app-surface)]">
     <slot name="header" />
-    <slot />
+    <div class="@container/rows not-first:border-t not-first:border-[var(--app-line)] empty:hidden">
+      <slot />
+    </div>
     <p
       v-if="props.restLabel !== null"
       class="border-t border-[var(--app-line)] px-5 py-3 text-center text-sm text-[var(--app-ink-soft)]"

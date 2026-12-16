@@ -49,7 +49,8 @@ chargement est écarté (raison visible sur la page Modules) et le cœur tourne 
   `notification_detail_service.latest_problem_photograph` (la page envoyée au prospect), ou la fait prendre sur-le-champ
   avec `case_screenshots_service.problem_photograph_now` avant d'envoyer un mail qui promet cette preuve. Le mail écrit
   pour un cas est gardé sur la notification (`notifications.email_drafts`) jusqu'à son envoi ; Claude l'écrit en tâche
-  de fond, qu'un volet fermé n'arrête pas. Un mail programmé pour plus tard passe par les envois programmés du cœur
+  de fond, qu'un volet fermé n'arrête pas. Le module reçoit l'heure d'écriture de chaque mail gardé
+  (`StoredNotification.emails_written_at`). Un mail programmé pour plus tard passe par les envois programmés du cœur
   (`scheduled_emails`, `kind = notification_email`), qui le confient au module à l'heure dite.
 - Mails écrits depuis les pages d'un module : le module les programme avec
   `scheduled_email_service.schedule_module_email` (`kind = module_email`, `module_key`, `case_key` = l'enregistrement

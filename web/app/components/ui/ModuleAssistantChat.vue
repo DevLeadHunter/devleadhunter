@@ -35,7 +35,9 @@
         <p class="py-12 text-center text-[0.9375rem] text-[var(--app-ink-soft)]">
           Les conversations ne se chargent pas
         </p>
-        <button type="button" class="app-btn-secondary app-btn-lg" @click="reloadConversations">Réessayer</button>
+        <button type="button" class="app-btn-secondary app-btn-lg @4xl:self-center" @click="reloadConversations">
+          Réessayer
+        </button>
       </template>
       <p
         v-else-if="conversationGroups.length === 0"
