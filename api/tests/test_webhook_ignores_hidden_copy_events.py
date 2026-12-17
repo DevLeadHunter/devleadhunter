@@ -15,7 +15,6 @@ from api.v1.routes import webhooks
 from models.email_log import EmailLog
 
 _RECIPIENT = "contact@jardins-guillot.test"
-_RECIPIENT_OF_AN_ACCENTED_DOMAIN = "info@jardins-hélène.test"
 _HIDDEN_COPY = "leo@envoi.example.test"
 _DELIVERED_AT = datetime(2026, 12, 17, 9, 0, 12)
 
@@ -109,11 +108,18 @@ def test_an_event_of_the_recipient_or_of_nobody_named_is_applied(
     assert notified_email_events == ["email_clicked"]
 
 
-@pytest.mark.parametrize("to", [["info@xn--jardins-hlne-6dbm.test"], [_RECIPIENT_OF_AN_ACCENTED_DOMAIN]])
-def test_an_event_of_a_recipient_whose_domain_is_accented_is_applied_whichever_form_names_it(
-    db: Session, notified_email_events: list[str], to: object
+@pytest.mark.parametrize(
+    ("recipient_email", "to"),
+    [
+        ("info@jardins-hélène.test", ["info@xn--jardins-hlne-6dbm.test"]),
+        ("info@jardins-hélène.test", ["info@jardins-hélène.test"]),
+        ("hélène@jardins-guillot.test", ["helene@jardins-guillot.test"]),
+    ],
+)
+def test_an_event_of_an_accented_address_is_applied_whether_it_names_it_with_or_without_its_accents(
+    db: Session, notified_email_events: list[str], recipient_email: str, to: object
 ) -> None:
-    email_log = _delivered_email(db, _RECIPIENT_OF_AN_ACCENTED_DOMAIN)
+    email_log = _delivered_email(db, recipient_email)
 
     _receive(db, "email.clicked", email_log, to)
 

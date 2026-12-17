@@ -49,6 +49,7 @@ from services.templates.site_content import (
     from_storyblok_site_content,
     overrides_from_published_story,
 )
+from services.validation_service import validation_service
 
 router = APIRouter(prefix="/webhooks", tags=["webhooks"])
 logger = logging.getLogger(__name__)
@@ -292,31 +293,13 @@ def _read_tag(tags: object, name: str) -> str | None:
     return None
 
 
-def _comparable_address(address: str) -> str:
-    """
-    An email address in one form whichever way it is written: lower case, an accented domain in its ASCII form.
-
-    Args:
-        address: The address.
-
-    Returns:
-        The address to compare.
-    """
-    local_part, _at, domain = address.strip().lower().rpartition("@")
-    try:
-        domain = domain.encode("idna").decode("ascii")
-    except UnicodeError:
-        pass
-    return f"{local_part}@{domain}"
-
-
 def _is_about_the_logged_recipient(email_log: EmailLog, data: dict[str, Any]) -> bool:
     """
     Whether a Resend event is about the email's own recipient, not another one such as the hidden copy sent to the
     owner's inbox.
 
-    Since January 2026, Resend sends each event for one recipient, named in ``to``. An event whose ``to`` names no
-    readable address is kept.
+    Since January 2026, Resend sends each event for one recipient, named in ``to``. Addresses are compared in lower
+    case and in the ASCII form the email was sent with. An event whose ``to`` names no readable address is kept.
 
     Args:
         email_log: The email the event points to.
@@ -328,8 +311,10 @@ def _is_about_the_logged_recipient(email_log: EmailLog, data: dict[str, Any]) ->
     recipients: object = data.get("to")
     listed: list[object] = recipients if isinstance(recipients, list) else [recipients]
     named: list[str] = [recipient for recipient in listed if isinstance(recipient, str)]
-    addresses: set[str] = {_comparable_address(address) for _name, address in getaddresses(named) if address}
-    return not addresses or _comparable_address(email_log.recipient_email) in addresses
+    addresses: set[str] = {
+        validation_service.ascii_email(address).lower() for _name, address in getaddresses(named) if address
+    }
+    return not addresses or validation_service.ascii_email(email_log.recipient_email).lower() in addresses
 
 
 def _parse_event_time(payload: dict[str, Any], data: dict[str, Any]) -> datetime:
