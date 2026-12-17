@@ -53,7 +53,7 @@
           <input
             v-model="searchQuery"
             type="search"
-            placeholder="Nom du prospect, ville…"
+            placeholder="Nom du prospect, ville, numéro…"
             aria-label="Rechercher un site démo"
             class="app-input pl-9"
           />
@@ -112,8 +112,10 @@
 import type { UseCopyToClipboardReturn, UseOpenExternalUrlReturn } from '~/types/Composables'
 import type { ComputedRef, Ref } from 'vue'
 import type { DemoSite, DemoSiteListResponse, DemoSiteTemplate } from '~/services/demoSiteService'
+import type { PhoneNumberQuery } from '~/types/PhoneNumberSearch'
 import type { SelectFieldOption } from '~/types/SelectField'
 import { DemoSiteService } from '~/services/demoSiteService'
+import { PhoneNumberSearch } from '~/utils/phoneNumberSearch'
 
 definePageMeta({ layout: 'dashboard', middleware: 'auth' })
 
@@ -156,9 +158,12 @@ const filteredSites: ComputedRef<DemoSite[]> = computed(() => {
 
   const query: string = searchQuery.value.trim().toLowerCase()
   if (query) {
+    const searchedPhoneNumber: PhoneNumberQuery | null = PhoneNumberSearch.parseQuery(query)
     result = result.filter(
       (site: DemoSite): boolean =>
-        site.business_name.toLowerCase().includes(query) || (site.city?.toLowerCase().includes(query) ?? false),
+        site.business_name.toLowerCase().includes(query) ||
+        (site.city?.toLowerCase().includes(query) ?? false) ||
+        (searchedPhoneNumber !== null && PhoneNumberSearch.matches(searchedPhoneNumber, site.phone, null)),
     )
   }
 

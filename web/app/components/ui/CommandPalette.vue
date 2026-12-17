@@ -13,7 +13,7 @@
               ref="searchInput"
               v-model="query"
               type="text"
-              placeholder="Rechercher une page, un prospect, une campagne…"
+              placeholder="Nom, numéro ou page…"
               class="w-full border-0 bg-transparent text-sm text-[var(--app-ink)] placeholder-[var(--app-faint)] focus:ring-0 focus:outline-none"
               @keydown="handleInputKeydown"
             />
@@ -48,7 +48,8 @@
             </template>
 
             <p v-if="totalResults === 0" class="text-muted px-2.5 py-6 text-center text-sm">
-              Aucun résultat pour « {{ query }} ».
+              <template v-if="isSearchingModuleRecords">Recherche…</template>
+              <template v-else>Aucun résultat pour « {{ query }} ».</template>
             </p>
           </div>
 
@@ -69,8 +70,15 @@
 <script lang="ts" setup>
 import type { AppTheme } from '~/types/AppTheme'
 import type { UseModuleNavigationReturn } from '~/types/Composables'
+import type { PhoneNumberQuery } from '~/types/PhoneNumberSearch'
 import type { SettingsNavGroup, SettingsNavLink } from '~/types/SettingsNav'
-import type { CommandPaletteAction, CommandPaletteGroup, CommandPalettePage } from '~/types/UiCommandPalette'
+import type {
+  CommandPaletteAction,
+  CommandPaletteGroup,
+  CommandPaletteModuleRecord,
+  CommandPaletteModuleSearch,
+  CommandPalettePage,
+} from '~/types/UiCommandPalette'
 import type { UiSidebarGroup, UiSidebarLink } from '~/types/UiSidebar'
 import type { ComputedRef, Ref } from 'vue'
 import type { CampaignListResponse, CampaignResponse } from '~/services/campaignService'
@@ -85,8 +93,12 @@ import { useCommandPalette } from '~/composables/useCommandPalette'
 import { useModuleNavigation } from '~/composables/useModuleNavigation'
 import { useDrawerStackStore } from '~/stores/drawerStack'
 import { useModuleStore } from '~/stores/moduleStore'
+import { CommandPaletteSearchRegistry } from '~/utils/commandPaletteSearchRegistry'
+import { PhoneNumberSearch } from '~/utils/phoneNumberSearch'
 
 const PROSPECT_SEARCH_PAGE_KEYWORDS: string = 'trouver rechercher prospects leads'
+
+const MODULE_SEARCH_DELAY_MILLISECONDS: number = 250
 
 const { isOpen, close }: { isOpen: Ref<boolean, boolean>; open: () => void; close: () => void; toggle: () => void } =
   useCommandPalette()
@@ -112,6 +124,19 @@ const prospects: Ref<Prospect[]> = ref([])
 const campaigns: Ref<CampaignResponse[]> = ref([])
 let hasLoadedProspects: boolean = false
 let loadedCampaignsModuleKey: string | null = null
+
+const moduleRecords: Ref<CommandPaletteModuleRecord[]> = ref([])
+const isSearchingModuleRecords: Ref<boolean> = ref(false)
+let moduleSearchTimer: ReturnType<typeof setTimeout> | null = null
+let moduleSearchRequestCount: number = 0
+
+const searchedPhoneNumber: ComputedRef<PhoneNumberQuery | null> = computed((): PhoneNumberQuery | null =>
+  PhoneNumberSearch.parseQuery(query.value),
+)
+
+const moduleSearch: ComputedRef<CommandPaletteModuleSearch | null> = computed((): CommandPaletteModuleSearch | null =>
+  CommandPaletteSearchRegistry.find(moduleStore.activeKey),
+)
 
 const modulePages: ComputedRef<CommandPalettePage[]> = computed((): CommandPalettePage[] => {
   const menuPages: CommandPalettePage[] = navGroups.value.flatMap(
@@ -187,7 +212,7 @@ const visibleGroups: ComputedRef<CommandPaletteGroup[]> = computed((): CommandPa
       .filter(
         (item: Omit<CommandPaletteAction, 'flatIndex'>): boolean =>
           (item.requiredPagePath === undefined || hasModulePage(item.requiredPagePath)) &&
-          (!query.value || matches(item.label, item.keywords)),
+          (!query.value || item.isAlreadyMatched === true || matches(item.label, item.keywords)),
       )
       .map(
         (item: Omit<CommandPaletteAction, 'flatIndex'>): CommandPaletteAction => ({ ...item, flatIndex: flatIndex++ }),
@@ -294,13 +319,22 @@ const visibleGroups: ComputedRef<CommandPaletteGroup[]> = computed((): CommandPa
     pushGroup(
       'prospects',
       'Prospects',
-      prospects.value.slice(0, 400).map((prospect: Prospect): Omit<CommandPaletteAction, 'flatIndex'> => {
+      prospects.value.map((prospect: Prospect): Omit<CommandPaletteAction, 'flatIndex'> => {
+        const matchingPhone: string | null =
+          searchedPhoneNumber.value === null
+            ? null
+            : PhoneNumberSearch.findMatchingPhone(
+                searchedPhoneNumber.value,
+                [prospect.phone, ...(prospect.phones ?? [])],
+                prospect.country,
+              )
         return {
           id: `prospect-${prospect.id}`,
           label: prospect.name,
           icon: 'i-lucide-store',
-          meta: prospect.city ?? undefined,
+          meta: matchingPhone ?? prospect.city ?? undefined,
           keywords: `${prospect.city ?? ''} ${prospect.email ?? ''} ${prospect.category}`,
+          isAlreadyMatched: matchingPhone !== null,
           run: (): void => {
             drawerStack.push({ kind: 'prospect', prospect })
           },
@@ -325,6 +359,25 @@ const visibleGroups: ComputedRef<CommandPaletteGroup[]> = computed((): CommandPa
           },
         }
       }),
+    )
+  }
+
+  if (query.value && moduleSearch.value !== null) {
+    pushGroup(
+      'module-records',
+      moduleSearch.value.heading,
+      moduleRecords.value.map(
+        (record: CommandPaletteModuleRecord): Omit<CommandPaletteAction, 'flatIndex'> => ({
+          id: record.id,
+          label: record.label,
+          icon: record.icon,
+          meta: record.meta,
+          isAlreadyMatched: true,
+          run: (): void => {
+            navigateTo(record.to)
+          },
+        }),
+      ),
     )
   }
 
@@ -397,6 +450,52 @@ async function loadCampaigns(): Promise<void> {
   campaigns.value = moduleCampaigns
 }
 
+/** Ask the open module's own search for its records matching the query, once the typing pauses. */
+function scheduleModuleSearch(): void {
+  if (moduleSearchTimer !== null) {
+    clearTimeout(moduleSearchTimer)
+    moduleSearchTimer = null
+  }
+  moduleSearchRequestCount += 1
+  moduleRecords.value = []
+  const search: CommandPaletteModuleSearch | null = moduleSearch.value
+  const searchedText: string = query.value.trim()
+
+  if (search === null || !searchedText) {
+    isSearchingModuleRecords.value = false
+    return
+  }
+  const requestCount: number = moduleSearchRequestCount
+  isSearchingModuleRecords.value = true
+  moduleSearchTimer = setTimeout((): void => {
+    moduleSearchTimer = null
+    findModuleRecords(search, searchedText, requestCount)
+  }, MODULE_SEARCH_DELAY_MILLISECONDS)
+}
+
+/**
+ * Ask a module's search for the records matching a query, and show them if no newer search was asked meanwhile.
+ * @param search - The module's search.
+ * @param searchedText - What was typed.
+ * @param requestCount - How many searches had been asked when this one was.
+ * @returns Resolves once the records are shown or dropped.
+ */
+async function findModuleRecords(
+  search: CommandPaletteModuleSearch,
+  searchedText: string,
+  requestCount: number,
+): Promise<void> {
+  const records: CommandPaletteModuleRecord[] = await search
+    .findRecords(searchedText)
+    .catch((): CommandPaletteModuleRecord[] => [])
+
+  if (requestCount !== moduleSearchRequestCount) {
+    return
+  }
+  moduleRecords.value = records
+  isSearchingModuleRecords.value = false
+}
+
 /**
  * Keyboard navigation inside the search input.
  * @param event - Keyboard event.
@@ -457,6 +556,7 @@ watch(isOpen, (open: boolean): void => {
 
 watch(query, (): void => {
   activeIndex.value = 0
+  scheduleModuleSearch()
 })
 
 watch(
@@ -467,6 +567,7 @@ watch(
 
     if (isOpen.value) {
       loadCampaigns()
+      scheduleModuleSearch()
     }
   },
 )
@@ -477,6 +578,10 @@ onMounted((): void => {
 
 onBeforeUnmount((): void => {
   window.removeEventListener('keydown', handleGlobalKeydown, { capture: true })
+
+  if (moduleSearchTimer !== null) {
+    clearTimeout(moduleSearchTimer)
+  }
 })
 </script>
 

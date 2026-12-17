@@ -56,6 +56,7 @@ from schemas.campaign_results import (
 from services.behavior_service import BehaviorService
 from services.conversation_service import reply_display_text
 from services.posthog_service import DemoSession, posthog_service
+from services.prospect_phones import iter_phones
 from services.prospect_timezone import prospect_timezone
 from services.reply_intent_service import NEGATIVE_INTENTS
 from services.robot_visit_detector import RobotVisitDetector
@@ -73,6 +74,8 @@ class _ProspectFacts:
     name: str
     category: str
     city: str | None
+    country: str
+    phones: list[str]
     is_email_undeliverable: bool
     timezone_name: str
     sends: list[CampaignResultsSend] = field(default_factory=list)
@@ -91,6 +94,8 @@ class _ProspectFacts:
             name=prospect.name,
             category=prospect.category,
             city=prospect.city,
+            country=prospect.country,
+            phones=iter_phones(prospect),
             is_email_undeliverable=bool(prospect.email_undeliverable) and not is_sms_campaign,
             timezone_name=prospect_timezone(prospect),
         )
@@ -759,6 +764,8 @@ class CampaignResultsService:
                     name=facts.name,
                     category=facts.category,
                     city=facts.city,
+                    country=facts.country,
+                    phones=facts.phones,
                     state=self.prospect_state(facts),
                     is_email_undeliverable=facts.is_email_undeliverable,
                     sends=sorted(facts.sends, key=lambda send: (send.step, send.at)),

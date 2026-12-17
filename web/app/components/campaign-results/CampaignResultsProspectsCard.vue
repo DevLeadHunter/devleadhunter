@@ -46,7 +46,7 @@
         <input
           v-model="searchQuery"
           type="search"
-          placeholder="Nom, métier ou ville"
+          placeholder="Nom, métier, ville ou numéro"
           aria-label="Chercher un prospect"
           autocomplete="off"
           class="app-input h-9 pl-9"
@@ -191,6 +191,7 @@ import type {
   CampaignResultsProspectsCardProps,
   CampaignResultsSortableColumn,
 } from '~/types/CampaignResultsProspectsCard'
+import type { PhoneNumberQuery } from '~/types/PhoneNumberSearch'
 import type { UiFilterTab } from '~/types/UiFilterTabs'
 import { computed, nextTick, ref } from 'vue'
 import {
@@ -200,6 +201,7 @@ import {
 } from '~/constants/campaignResults'
 import { CampaignResults } from '~/utils/campaignResults'
 import { CampaignResultsFormat } from '~/utils/campaignResultsFormat'
+import { PhoneNumberSearch } from '~/utils/phoneNumberSearch'
 
 const filter: ModelRef<CampaignResultsFilterKey> = defineModel<CampaignResultsFilterKey>('filter', { required: true })
 
@@ -261,9 +263,11 @@ const filterTabs: ComputedRef<UiFilterTab[]> = computed((): UiFilterTab[] =>
 
 const matchingRows: ComputedRef<CampaignResultsRow[]> = computed((): CampaignResultsRow[] => {
   const foldedQuery: string = CampaignResults.foldForSearch(searchQuery.value.trim())
+  const searchedPhoneNumber: PhoneNumberQuery | null = PhoneNumberSearch.parseQuery(searchQuery.value)
   const rows: CampaignResultsRow[] = props.rows.filter(
     (row: CampaignResultsRow): boolean =>
-      CampaignResults.matchesFilter(row, filter.value) && CampaignResults.matchesSearch(row, foldedQuery),
+      CampaignResults.matchesFilter(row, filter.value) &&
+      CampaignResults.matchesSearch(row, foldedQuery, searchedPhoneNumber),
   )
   return CampaignResults.sortRows(rows, sortKey.value, sortDirection.value)
 })

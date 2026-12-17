@@ -248,7 +248,10 @@ Un module ne déclare que son menu (`navGroups`, `home`, `primaryCta`, `settings
   menu a « Mes prospects », et la fin d'une automatisation que dans un module dont le menu a « Automatisations ».
 - **Palette Ctrl+K** : les pages listées sont celles du module ouvert (son menu, son bouton principal, ses réglages,
   puis les pages de « Paramètres » qu'il voit). Une action ou une recherche liée à une page (« Créer un site »,
-  « Nouvelle campagne », recherche de prospects ou de campagnes) n'apparaît que si le module a cette page.
+  « Nouvelle campagne », recherche de prospects ou de campagnes) n'apparaît que si le module a cette page. Un module y
+  ajoute la recherche de ses propres fiches (`CommandPaletteSearchRegistry.register`), interrogée seulement quand il
+  est ouvert ; sa route trouve un numéro de téléphone écrit de n'importe quelle façon avec `PhoneNumberSearch` du cœur
+  (`api/services/phone_number_search.py`).
 - **Barre du bas** (application installée) : au centre le `primaryCta` du module (aucun bouton sans `primaryCta`) ;
   autour, les pages du module (les liens de son menu sous `home`), puis « Notifications », puis les pages communes
   de prospection que son menu contient (Campagnes, Suivi des emails, Suivi des SMS, Mes prospects). Quatre onglets

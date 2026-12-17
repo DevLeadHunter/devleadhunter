@@ -19,7 +19,8 @@
     "lint:eslint": "eslint .",
     "lint:eslint:fix": "eslint . --fix",
     "lint:ts": "node scripts/typecheck.mjs",
-    "lint": "npm run lint:prettier && npm run lint:eslint && npm run lint:ts",
+    "lint:phone-number-search": "node scripts/check-phone-number-search.mjs",
+    "lint": "npm run lint:prettier && npm run lint:eslint && npm run lint:ts && npm run lint:phone-number-search",
     "lint:fix": "npm run lint:prettier:fix && npm run lint:eslint:fix",
     "typecheck": "nuxt typecheck"
   },

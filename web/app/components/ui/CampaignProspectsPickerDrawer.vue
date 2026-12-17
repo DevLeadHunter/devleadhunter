@@ -160,6 +160,7 @@ import type {
 import type { ComputedRef, EmitFn, PropType, Ref } from 'vue'
 import { computed, ref, watch } from 'vue'
 import type { Prospect } from '~/types'
+import type { PhoneNumberQuery } from '~/types/PhoneNumberSearch'
 import type { SelectFieldOption } from '~/types/SelectField'
 import type { DashboardModuleDefinition } from '~/types/UiSidebar'
 import type {
@@ -174,6 +175,7 @@ import { ProspectsService } from '~/services/prospectsService'
 import { useToast } from '~/composables/useToast'
 import { useModuleStore } from '~/stores/moduleStore'
 import { DashboardModuleRegistry } from '~/utils/dashboardModuleRegistry'
+import { PhoneNumberSearch } from '~/utils/phoneNumberSearch'
 
 /** Drawer to attach existing prospects to a campaign. */
 const props: UiCampaignProspectsPickerDrawerProps = defineProps({
@@ -233,15 +235,24 @@ const categoryOptions: ComputedRef<SelectFieldOption<string>[]> = computed((): S
 /** Show the trade filter only when the pool spans more than one trade. */
 const showCategoryFilter: ComputedRef<boolean> = computed((): boolean => categoryOptions.value.length > 2)
 
-/** Available prospects narrowed by the trade filter, then the search query (name, city or trade). */
+/** Available prospects narrowed by the trade filter, then the search query (name, city, trade or phone number). */
 const filteredProspects: ComputedRef<Prospect[]> = computed((): Prospect[] => {
   const needle: string = query.value.trim().toLowerCase()
   const category: string = categoryFilter.value
+  const searchedPhoneNumber: PhoneNumberQuery | null = PhoneNumberSearch.parseQuery(query.value)
   return availableProspects.value.filter((prospect: Prospect): boolean => {
     if (category && prospect.category !== category) return false
     if (!needle) return true
     const haystack: string = `${prospect.name} ${prospect.city ?? ''} ${prospect.category}`.toLowerCase()
-    return haystack.includes(needle)
+    return (
+      haystack.includes(needle) ||
+      (searchedPhoneNumber !== null &&
+        PhoneNumberSearch.findMatchingPhone(
+          searchedPhoneNumber,
+          [prospect.phone, ...(prospect.phones ?? [])],
+          prospect.country,
+        ) !== null)
+    )
   })
 })
 

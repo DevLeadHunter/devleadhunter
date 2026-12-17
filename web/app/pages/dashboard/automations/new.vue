@@ -44,7 +44,7 @@
             <div class="grid grid-cols-1 gap-4 @sm:grid-cols-2 @5xl:grid-cols-5">
               <div>
                 <label class="app-label mb-1.5 block">Rechercher</label>
-                <input v-model="searchQuery" type="text" placeholder="Nom, ville, email…" class="app-input" />
+                <input v-model="searchQuery" type="text" placeholder="Nom, ville, email, numéro…" class="app-input" />
               </div>
               <div>
                 <label class="app-label mb-1.5 block">Site web</label>
@@ -392,6 +392,7 @@ import { SendPolicyService } from '~/services/sendPolicyService'
 import type { ComputedRef, Ref } from 'vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import type { Prospect } from '~/types'
+import type { PhoneNumberQuery } from '~/types/PhoneNumberSearch'
 import type { TemplateSelectOption } from '~/types/TemplateSelect'
 import type { UiWizardStep } from '~/types/UiWizardStepper'
 import type { BulkGenerateItemResult, BulkGenerateResult, DemoSiteTemplate } from '~/services/demoSiteService'
@@ -406,6 +407,7 @@ import { PROSPECT_SEARCH_PAGE_PATH } from '~/constants/prospectSearch'
 import { useDashboardScroll } from '~/composables/useDashboardScroll'
 import { useToast } from '~/composables/useToast'
 import { filterSelectableTemplates, sortTemplatesByRecommendation } from '~/utils/templateRecommendation'
+import { PhoneNumberSearch } from '~/utils/phoneNumberSearch'
 import { ProspectWebsite } from '~/utils/prospectWebsite'
 
 definePageMeta({
@@ -526,11 +528,14 @@ const filteredProspects: ComputedRef<Prospect[]> = computed((): Prospect[] => {
   let list: Prospect[] = prospects.value
   const query: string = searchQuery.value.trim().toLowerCase()
   if (query) {
+    const searchedPhoneNumber: PhoneNumberQuery | null = PhoneNumberSearch.parseQuery(query)
     list = list.filter(
       (p: Prospect): boolean =>
         p.name.toLowerCase().includes(query) ||
         (p.city ?? '').toLowerCase().includes(query) ||
-        (p.email ?? '').toLowerCase().includes(query),
+        (p.email ?? '').toLowerCase().includes(query) ||
+        (searchedPhoneNumber !== null &&
+          PhoneNumberSearch.findMatchingPhone(searchedPhoneNumber, [p.phone, ...(p.phones ?? [])], p.country) !== null),
     )
   }
   if (filterCity.value) {

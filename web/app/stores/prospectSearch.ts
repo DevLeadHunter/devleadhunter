@@ -4,6 +4,7 @@
 import type { ComputedRef, Ref } from 'vue'
 import type { ScraperChromeHealth } from '~/services/scraperSidecarService'
 import type { DrawerStackEntry } from '~/types/DrawerStack'
+import type { PhoneNumberQuery } from '~/types/PhoneNumberSearch'
 import type {
   ProspectSearchActivity,
   ProspectSearchBrowserTask,
@@ -32,6 +33,7 @@ import { useDrawerStackStore } from '~/stores/drawerStack'
 import { useModuleStore } from '~/stores/moduleStore'
 import { useUserStore } from '~/stores/user'
 import { ModuleNavigation } from '~/utils/moduleNavigation'
+import { PhoneNumberSearch } from '~/utils/phoneNumberSearch'
 import { ProspectSearches } from '~/utils/prospectSearches'
 
 const ACTIVE_SEARCH_POLL_INTERVAL_MS: number = 4_000
@@ -194,13 +196,16 @@ export const useProspectSearchStore = defineStore('prospectSearch', () => {
     const searchedText: string = filters.searchQuery.trim().toLowerCase()
     const searchedTown: string = filters.town.trim().toLowerCase()
     const searchedTrade: string = filters.trade.trim().toLowerCase()
+    const searchedPhoneNumber: PhoneNumberQuery | null = PhoneNumberSearch.parseQuery(filters.searchQuery)
     return pendingCandidates.value.filter((candidate: ProspectSearchCandidate): boolean => {
       const town: string = (ProspectSearches.leadTown(candidate) ?? '').toLowerCase()
       const trade: string = `${resolveTradeLabel(candidate)} ${candidate.google_category ?? ''}`.toLowerCase()
-      const searchableText: string = [candidate.name, town, candidate.email ?? '', candidate.phone ?? '']
-        .join(' ')
-        .toLowerCase()
-      return searchableText.includes(searchedText) && town.includes(searchedTown) && trade.includes(searchedTrade)
+      const searchableText: string = [candidate.name, town, candidate.email ?? ''].join(' ').toLowerCase()
+      const isMatchingSearchedText: boolean =
+        searchableText.includes(searchedText) ||
+        (searchedPhoneNumber !== null &&
+          PhoneNumberSearch.matches(searchedPhoneNumber, candidate.phone, candidate.country))
+      return isMatchingSearchedText && town.includes(searchedTown) && trade.includes(searchedTrade)
     })
   }
 

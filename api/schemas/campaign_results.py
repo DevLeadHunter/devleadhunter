@@ -58,6 +58,8 @@ class CampaignResultsProspect(BaseModel):
     name: str
     category: str
     city: str | None = None
+    country: str = "FR"
+    phones: list[str] = Field(default_factory=list)
     state: CampaignResultsProspectState
     is_email_undeliverable: bool = False
     sends: list[CampaignResultsSend]

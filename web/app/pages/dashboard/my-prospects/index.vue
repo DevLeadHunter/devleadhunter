@@ -104,7 +104,7 @@
           <input
             v-model="searchQuery"
             type="search"
-            placeholder="Nom, ville, email..."
+            placeholder="Nom, ville, email, numéro…"
             aria-label="Rechercher un prospect"
             class="app-input pl-9"
           />
@@ -517,6 +517,7 @@ import type { UseToastReturn } from '~/types/Composables'
 import { ref, computed, watch, onMounted } from 'vue'
 import type { ComputedRef, Ref } from 'vue'
 import type { Prospect } from '~/types'
+import type { PhoneNumberQuery } from '~/types/PhoneNumberSearch'
 import type { ProspectListModuleOptions } from '~/types/ProspectingModuleOptions'
 import type { ProspectSearchCandidate } from '~/types/ProspectSearch'
 import { ProspectsService } from '~/services/prospectsService'
@@ -525,6 +526,7 @@ import type {
   ProspectTemperaturesResponse,
   WebsiteEquipmentScanResponse,
 } from '~/services/prospectsService'
+import { PhoneNumberSearch } from '~/utils/phoneNumberSearch'
 import { ProspectCountries } from '~/utils/prospectCountries'
 import { downloadProspectsJson, downloadProspectTemplateJson, parseProspectsJson } from '~/utils/prospectJson'
 import { ProspectWebsite } from '~/utils/prospectWebsite'
@@ -625,6 +627,10 @@ const drawerStack: ReturnType<typeof useDrawerStackStore> = useDrawerStackStore(
 const toast: UseToastReturn = useToast()
 
 const searchStore: ReturnType<typeof useProspectSearchStore> = useProspectSearchStore()
+
+const searchedPhoneNumber: ComputedRef<PhoneNumberQuery | null> = computed((): PhoneNumberQuery | null =>
+  PhoneNumberSearch.parseQuery(searchQuery.value),
+)
 
 const isPendingTab: ComputedRef<boolean> = computed((): boolean => activeTab.value === 'pending')
 const isDismissedTab: ComputedRef<boolean> = computed((): boolean => activeTab.value === 'dismissed')
@@ -760,7 +766,12 @@ function matchesSharedFilters(prospect: Prospect): boolean {
     prospect.name.toLowerCase().includes(query) ||
     !!prospect.city?.toLowerCase().includes(query) ||
     !!prospect.email?.toLowerCase().includes(query) ||
-    !!prospect.phone?.toLowerCase().includes(query)
+    (searchedPhoneNumber.value !== null &&
+      PhoneNumberSearch.findMatchingPhone(
+        searchedPhoneNumber.value,
+        [prospect.phone, ...(prospect.phones ?? [])],
+        prospect.country,
+      ) !== null)
   const isMatchingCity: boolean =
     !filterCity.value || !!prospect.city?.toLowerCase().includes(filterCity.value.toLowerCase())
   const isMatchingCategory: boolean =

@@ -282,6 +282,36 @@ async def test_a_later_campaign_keeps_its_own_visits(
 
 
 @pytest.mark.asyncio
+async def test_each_prospect_comes_with_its_numbers_and_country_for_the_search(
+    db: Session, campaign: Campaign, fake_sessions: list[DemoSession]
+) -> None:
+    """The results' search finds a prospect by any of its numbers, read in its own country."""
+    with_two_numbers = _prospect(db, "Garage du Lac", "garage-du-lac")
+    with_two_numbers.country = "CH"
+    with_two_numbers.phones = ["+41 26 652 11 11", "079 123 45 67"]
+    with_two_numbers.phone = "+41 26 652 11 11"
+    with_one_number = _prospect(db, "Jardins des Tilleuls", "jardins-des-tilleuls")
+    with_one_number.phone = "06 12 34 56 78"
+    campaign.prospects = [with_two_numbers, with_one_number]
+    _send(db, campaign, with_two_numbers, at=LAUNCH)
+    _send(db, campaign, with_one_number, at=LAUNCH)
+    db.commit()
+
+    results = await CampaignResultsService().build(db, USER_ID, campaign.id)
+
+    assert results is not None
+    by_name = {prospect.name: prospect for prospect in results.prospects}
+    assert (by_name["Garage du Lac"].country, by_name["Garage du Lac"].phones) == (
+        "CH",
+        ["+41 26 652 11 11", "079 123 45 67"],
+    )
+    assert (by_name["Jardins des Tilleuls"].country, by_name["Jardins des Tilleuls"].phones) == (
+        "FR",
+        ["06 12 34 56 78"],
+    )
+
+
+@pytest.mark.asyncio
 async def test_a_reply_added_by_hand_counts_and_marks_the_mail_replied(
     db: Session, campaign: Campaign, fake_sessions: list[DemoSession]
 ) -> None:

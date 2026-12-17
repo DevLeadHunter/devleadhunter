@@ -21,6 +21,7 @@ import type {
   CampaignResultsVisit,
   CampaignResultsVisitMarks,
 } from '~/types/CampaignResults'
+import type { PhoneNumberQuery } from '~/types/PhoneNumberSearch'
 import type { UiUnitChartUnit } from '~/types/UiUnitChart'
 import {
   CAMPAIGN_CHANNEL_NAMES,
@@ -31,6 +32,7 @@ import {
 } from '~/constants/campaignResults'
 import { CampaignResultsFormat } from '~/utils/campaignResultsFormat'
 import { parseApiDate } from '~/utils/date'
+import { PhoneNumberSearch } from '~/utils/phoneNumberSearch'
 
 const EVENING_HOUR: number = 18
 const MAX_TIMELINE_DAYS: number = 366
@@ -225,15 +227,24 @@ export class CampaignResults {
   }
 
   /**
-   * Whether a row matches a search on its name, trade or city.
+   * Whether a row matches a search on its name, trade, city or one of its phone numbers.
    * @param row - The prospect row.
    * @param foldedQuery - The query, already folded.
+   * @param searchedPhoneNumber - The query read as a phone number, null when it is words.
    * @returns True when the row contains the query.
    */
-  static matchesSearch(row: CampaignResultsRow, foldedQuery: string): boolean {
+  static matchesSearch(
+    row: CampaignResultsRow,
+    foldedQuery: string,
+    searchedPhoneNumber: PhoneNumberQuery | null,
+  ): boolean {
     if (!foldedQuery) return true
-    const { name, category, city }: CampaignResultsProspect = row.prospect
-    return CampaignResults.foldForSearch(`${name} ${category} ${city ?? ''}`).includes(foldedQuery)
+    const { name, category, city, phones, country }: CampaignResultsProspect = row.prospect
+    return (
+      CampaignResults.foldForSearch(`${name} ${category} ${city ?? ''}`).includes(foldedQuery) ||
+      (searchedPhoneNumber !== null &&
+        PhoneNumberSearch.findMatchingPhone(searchedPhoneNumber, phones, country) !== null)
+    )
   }
 
   /**

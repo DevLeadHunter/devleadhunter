@@ -47,6 +47,8 @@ export type CampaignResultsProspect = {
   name: string
   category: string
   city: string | null
+  country: string
+  phones: string[]
   state: CampaignResultsProspectState
   is_email_undeliverable: boolean
   sends: CampaignResultsSend[]
