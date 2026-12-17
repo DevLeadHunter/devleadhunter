@@ -75,7 +75,7 @@
           Rechercher…
         </span>
         <span
-          class="font-label rounded border border-[var(--app-line)] bg-[var(--app-surface)] px-1 py-0.5 text-[9px] uppercase"
+          class="font-label rounded border border-[var(--app-line)] bg-[var(--app-surface)] px-1 py-0.5 text-[9px] uppercase pointer-coarse:hidden"
         >
           Ctrl K
         </span>

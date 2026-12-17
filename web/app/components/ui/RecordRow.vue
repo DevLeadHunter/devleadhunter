@@ -38,5 +38,6 @@ const ROW_CLASSES: string =
   'flex min-h-17 flex-col justify-center gap-0.5 px-5 py-3.5 not-first:border-t not-first:border-[var(--app-line)] @4xl/rows:min-h-12 @4xl/rows:flex-row @4xl/rows:items-center @4xl/rows:justify-start @4xl/rows:gap-6 @4xl/rows:py-2.5'
 const TITLE_CLASSES: string =
   'truncate text-base leading-snug font-semibold text-[var(--app-ink)] @4xl/rows:w-80 @4xl/rows:shrink-0 @4xl/rows:text-sm'
-const FACT_CLASSES: string = 'truncate text-sm text-[var(--app-ink-soft)] @4xl/rows:min-w-0 @4xl/rows:flex-1'
+const FACT_CLASSES: string =
+  'line-clamp-2 text-sm text-[var(--app-ink-soft)] @4xl/rows:line-clamp-1 @4xl/rows:min-w-0 @4xl/rows:flex-1'
 </script>
