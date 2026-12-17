@@ -275,6 +275,25 @@ class ProductModule:
         """
         return None
 
+    async def notification_site_page(self, website_url: str, problem_view: NotificationProblemView) -> str | None:
+        """
+        The site's own page with its problem in view at its top, which the core photographs on a computer and on a
+        phone in place of the site as it looks, whereas the page of :meth:`notification_problem_page` shows the problem
+        on its own.
+
+        The element that holds the problem carries a ``data-problem-frame`` attribute, its value the caption to show,
+        and comes before anything the site shows. The core frames it in red under that caption and cuts each photograph
+        around it; a view where the frame does not show is the site as it looks.
+
+        Args:
+            website_url: The site of the case.
+            problem_view: What the case's ``problem_view`` asked for.
+
+        Returns:
+            The page's HTML, None to photograph the site as it looks.
+        """
+        return None
+
     def notification_email_request(
         self, db: Session, notification: StoredNotification, case_key: str
     ) -> NotificationEmailRequest:

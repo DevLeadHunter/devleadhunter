@@ -40,12 +40,17 @@ chargement est écarté (raison visible sur la page Modules) et le cœur tourne 
   (`services/prospect_email_writer.py`, `NOTIFICATION_EMAIL_MODEL`) ; le module envoie, avec ses propres règles.
   Un cas qui porte un `problem_view` est aussi photographié sur la page que le module construit pour montrer son
   problème (`notification_problem_page`, par exemple les liens cachés d'un site piraté, montrés dans un cadre) : le
-  cœur la dépose dans le bucket le temps de la photo, puis l'efface. Un cas n'a qu'un jeu de photos, gardé dans
+  cœur la dépose dans le bucket le temps de la photo, puis l'efface. Le module peut aussi rendre la page du site avec
+  le problème en haut, son élément marqué `data-problem-frame` (`notification_site_page`) : « Sur ordinateur » et
+  « Sur téléphone » sont alors pris sur cette page, coupés autour du cadre rouge que le cœur dessine
+  (`services/problem_frame.py`), et une vue où le cadre n'apparaît pas reprend le site tel qu'il est. Un cas n'a
+  qu'un jeu de photos, gardé dans
   `module_case_screenshots` (dossier `images/cases/{module}/{utilisateur}`, `services/case_screenshots_service.py`) :
   ses notifications et la page du module (la fiche d'un site, `case_screenshots_service.page_screenshots`) montrent ce
   même jeu, avec le moment de la prise (`taken_at`). Il est pris quand le cas est signalé ou ouvert pour la première
   fois, repris seulement quand le site ou son problème change (le `label` du `problem_view` n'est plus celui de la
-  photo gardée) ou que `CAPTURE_VERSION` monte, effacé après 90 jours sans ouverture ; les notifications d'avant cette
+  photo gardée) ou que `CAPTURE_VERSION` monte (la photo d'un problème inchangé est alors gardée telle quelle), effacé
+  après 90 jours sans ouverture ; les notifications d'avant cette
   règle gardent les photos prises pour elles. Un module retrouve la photo du problème avec
   `notification_detail_service.latest_problem_photograph` (la page envoyée au prospect ; avec `problem_view`, seule
   une photo de ce problème-là est rendue), ou la fait prendre sur-le-champ avec

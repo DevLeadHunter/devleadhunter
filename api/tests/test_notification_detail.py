@@ -199,7 +199,7 @@ def screenshots_taken(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     photographed: list[str] = []
 
     async def capture(
-        _self: SiteScreenshotService, website_url: str, *, folder: ScreenshotFolder
+        _self: SiteScreenshotService, website_url: str, *, folder: ScreenshotFolder, framed_page_html: str | None = None
     ) -> list[SiteScreenshot]:
         photographed.append(website_url)
         notification_id, case_key = folder.path.rsplit("/", 1)[-1], folder.case_key
@@ -464,7 +464,11 @@ class TestTheNotificationPage:
         attempts: list[str] = []
 
         async def refuse(
-            _self: SiteScreenshotService, website_url: str, *, folder: ScreenshotFolder
+            _self: SiteScreenshotService,
+            website_url: str,
+            *,
+            folder: ScreenshotFolder,
+            framed_page_html: str | None = None,
         ) -> list[SiteScreenshot]:
             attempts.append(website_url)
             raise SiteScreenshotError("Le site ne répond pas.")

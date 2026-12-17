@@ -1,11 +1,12 @@
 """
-The photographs of a product module's case: its site on a computer and on a phone, and its problem on the page the
-module builds, all taken through PageSpeed Insights.
+The photographs of a product module's case: its site on a computer and on a phone (its page with the problem framed in
+view, when the module builds one), and its problem on the page the module builds, all taken through PageSpeed Insights.
 
 A case has one set of photographs, kept in ``module_case_screenshots``: its notifications and the module's own page
 of it (a site's sheet) all show that set, with the date it was taken. It is taken when the case is first told or
-opened, and again only when the site or its problem changed. The notifications raised before that rule keep the
-photographs taken for them, purged with them.
+opened, and again only when the site or its problem changed or its version is older; a photograph of the problem that
+did not change is then kept as it is. The notifications raised before that rule keep the photographs taken for them,
+purged with them.
 """
 
 from __future__ import annotations
@@ -48,7 +49,8 @@ class CaseScreenshots:
         status: ``pending``, ``ready`` or ``failed``.
         website_url: The site photographed.
         started_at: When the photographs were asked for.
-        items: Each photograph: its view, label, addresses and bucket keys.
+        items: Each photograph: its view, label, addresses and bucket keys, and the date it was taken for the
+            photograph of a problem kept from an earlier set.
         failure: Why none could be taken, when they failed.
         version: The version of the photographs; an older one of a case with a problem is taken again.
     """
@@ -128,25 +130,36 @@ class CaseScreenshots:
 
     def problem_photograph(self) -> NotificationProblemPhotograph | None:
         """
-        The photograph of the case's problem.
+        The photograph of the case's problem, there too while the other photographs are taken again.
 
         Returns:
-            The photograph, None when the photographs are not ready or hold none of the problem.
+            The photograph, None when the photographs hold none of the problem.
         """
-        if self.status != "ready" or self.started_at is None:
+        item: dict[str, Any] | None = self._problem_item()
+        if item is None or self.started_at is None:
             return None
-        for item in self.items:
-            url: object = item.get("url")
-            full_url: object = item.get("full_url")
-            label: object = item.get("label")
-            if item.get("view") == "problem" and isinstance(url, str):
-                return NotificationProblemPhotograph(
-                    url=url,
-                    full_url=full_url if isinstance(full_url, str) else None,
-                    taken_at=self.started_at,
-                    label=label if isinstance(label, str) else None,
-                )
-        return None
+        full_url: object = item.get("full_url")
+        label: object = item.get("label")
+        taken_at: object = item.get("taken_at")
+        return NotificationProblemPhotograph(
+            url=str(item["url"]),
+            full_url=full_url if isinstance(full_url, str) else None,
+            taken_at=datetime.fromisoformat(taken_at) if isinstance(taken_at, str) else self.started_at,
+            label=label if isinstance(label, str) else None,
+        )
+
+    def problem_item_to_keep(self) -> dict[str, Any] | None:
+        """
+        The photograph of the case's problem as the next set keeps it, with the date it was taken.
+
+        Returns:
+            The stored photograph, None when there is none.
+        """
+        photograph: NotificationProblemPhotograph | None = self.problem_photograph()
+        item: dict[str, Any] | None = self._problem_item()
+        if photograph is None or item is None:
+            return None
+        return {**item, "taken_at": photograph.taken_at.isoformat()}
 
     def shows(self, problem_view: NotificationProblemView | None) -> bool:
         """
@@ -162,6 +175,12 @@ class CaseScreenshots:
         if photograph is None or problem_view is None:
             return photograph is None and problem_view is None
         return photograph.label == problem_view.label
+
+    def _problem_item(self) -> dict[str, Any] | None:
+        """The stored photograph of the case's problem, None when there is none."""
+        return next(
+            (item for item in self.items if item.get("view") == "problem" and isinstance(item.get("url"), str)), None
+        )
 
     def age(self, now: datetime) -> timedelta | None:
         """
@@ -179,7 +198,8 @@ class CaseScreenshots:
 class CaseScreenshotsService:
     """Takes the photographs of a module's cases, and keeps those of the module's own pages of them."""
 
-    CAPTURE_VERSION: ClassVar[int] = 4
+    CAPTURE_VERSION: ClassVar[int] = 5
+    PROBLEM_PHOTOGRAPH_SAME_SINCE_VERSION: ClassVar[int] = 4
     CONCURRENT_CAPTURES: ClassVar[int] = 2
     PENDING_STALE_AFTER: ClassVar[timedelta] = timedelta(minutes=6)
     FAILURE_RETRIED_AFTER: ClassVar[timedelta] = timedelta(hours=1)
@@ -192,12 +212,13 @@ class CaseScreenshotsService:
         self._pages_being_photographed: set[tuple[int, str, str]] = set()
 
     @classmethod
-    def pending_entry(cls, website_url: str) -> dict[str, Any]:
+    def pending_entry(cls, website_url: str, kept_problem_item: dict[str, Any] | None = None) -> dict[str, Any]:
         """
         The photographs of a case to store while they are being taken.
 
         Args:
             website_url: The site photographed.
+            kept_problem_item: The photograph of the problem kept from the previous set, if any.
 
         Returns:
             The entry, marked as being taken now.
@@ -207,7 +228,7 @@ class CaseScreenshotsService:
             "version": cls.CAPTURE_VERSION,
             "website_url": website_url,
             "started_at": naive_utc_now().isoformat(),
-            "items": [],
+            "items": [kept_problem_item] if kept_problem_item is not None else [],
         }
 
     async def take(
@@ -217,6 +238,7 @@ class CaseScreenshotsService:
         website_url: str,
         problem_view: NotificationProblemView | None,
         folder: ScreenshotFolder,
+        kept_problem_item: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """
         Photograph a case's site on a computer and on a phone, and its problem first when its module shows one.
@@ -226,18 +248,20 @@ class CaseScreenshotsService:
             website_url: The site to photograph.
             problem_view: The problem to photograph, None when the case shows none.
             folder: Where the photographs are filed.
+            kept_problem_item: The photograph of the problem kept from the previous set, which is then not taken again.
 
         Returns:
             The photographs to store: ready, or failed with the reason.
         """
         started_at: str = naive_utc_now().isoformat()
+        problem_view_to_photograph: NotificationProblemView | None = problem_view if kept_problem_item is None else None
         async with self._slots():
             site_outcome, problem_screenshot = await asyncio.gather(
-                site_screenshot_service.capture(website_url, folder=folder),
-                self._take_problem(module_key, website_url, problem_view, folder),
+                self._take_site(module_key, website_url, problem_view, folder),
+                self._take_problem(module_key, website_url, problem_view_to_photograph, folder),
                 return_exceptions=True,
             )
-        items: list[dict[str, Any]] = []
+        items: list[dict[str, Any]] = [kept_problem_item] if kept_problem_item is not None else []
         if isinstance(problem_screenshot, SiteScreenshot) and problem_view is not None:
             items.append(self._stored_item(problem_screenshot, problem_view.label))
         if isinstance(site_outcome, list):
@@ -343,7 +367,9 @@ class CaseScreenshotsService:
             return None
         if problem_view is None:
             return entry.problem_photograph()
-        is_of_that_problem: bool = entry.version >= cls.CAPTURE_VERSION and entry.shows(problem_view)
+        is_of_that_problem: bool = entry.version >= cls.PROBLEM_PHOTOGRAPH_SAME_SINCE_VERSION and entry.shows(
+            problem_view
+        )
         return entry.problem_photograph() if is_of_that_problem else None
 
     def has_page_screenshots(self, db: Session, *, user_id: int, module_key: str, case_key: str) -> bool:
@@ -473,18 +499,30 @@ class CaseScreenshotsService:
         website_url: str,
         problem_view: NotificationProblemView | None,
     ) -> None:
-        """Mark a page's photographs as being taken and take them in the background."""
+        """
+        Mark a page's photographs as being taken and take them in the background, keeping the photograph of its problem
+        while it is still that of the problem asked for.
+        """
         page_key: tuple[int, str, str] = (user_id, module_key, case_key)
         self._pages_being_photographed.add(page_key)
         try:
+            kept_problem_item: dict[str, Any] | None = await asyncio.to_thread(
+                self._problem_item_to_keep, user_id, module_key, case_key, website_url, problem_view
+            )
             previous_keys: list[str] = await asyncio.to_thread(
-                self._store_page_entry, user_id, module_key, case_key, self.pending_entry(website_url)
+                self._store_page_entry,
+                user_id,
+                module_key,
+                case_key,
+                self.pending_entry(website_url, kept_problem_item),
             )
         except Exception:
             self._pages_being_photographed.discard(page_key)
             raise
         task: asyncio.Task[None] = asyncio.get_running_loop().create_task(
-            self._take_for_page(user_id, module_key, case_key, website_url, problem_view, previous_keys)
+            self._take_for_page(
+                user_id, module_key, case_key, website_url, problem_view, previous_keys, kept_problem_item
+            )
         )
         self._background_tasks.add(task)
         task.add_done_callback(self._background_tasks.discard)
@@ -497,6 +535,7 @@ class CaseScreenshotsService:
         website_url: str,
         problem_view: NotificationProblemView | None,
         previous_keys: list[str],
+        kept_problem_item: dict[str, Any] | None,
     ) -> None:
         """Take a page's photographs, keep them, then delete the files of the photographs they replace."""
         try:
@@ -504,7 +543,11 @@ class CaseScreenshotsService:
                 path=r2_storage.case_screenshots_folder(module_key, user_id), case_key=case_key
             )
             entry: dict[str, Any] = await self.take(
-                module_key=module_key, website_url=website_url, problem_view=problem_view, folder=folder
+                module_key=module_key,
+                website_url=website_url,
+                problem_view=problem_view,
+                folder=folder,
+                kept_problem_item=kept_problem_item,
             )
             await asyncio.to_thread(self._store_page_entry, user_id, module_key, case_key, entry)
             if previous_keys:
@@ -536,6 +579,24 @@ class CaseScreenshotsService:
         kept_keys: set[str] = set(self._bucket_keys_of(entry))
         return [key for key in replaced_keys if key not in kept_keys]
 
+    def _problem_item_to_keep(
+        self,
+        user_id: int,
+        module_key: str,
+        case_key: str,
+        website_url: str,
+        problem_view: NotificationProblemView | None,
+    ) -> dict[str, Any] | None:
+        """The stored photograph of a page's problem when it is still that of the problem asked for (own session)."""
+        if problem_view is None:
+            return None
+        with SessionLocal() as db:
+            row: ModuleCaseScreenshots | None = self._page_row(db, user_id, module_key, case_key)
+            entry: CaseScreenshots | None = CaseScreenshots.read(row.entry) if row is not None else None
+        if entry is None or entry.website_url != website_url or self.photograph_showing(entry, problem_view) is None:
+            return None
+        return entry.problem_item_to_keep()
+
     @staticmethod
     def _bucket_keys_of(stored: object) -> list[str]:
         """The bucket keys of stored photographs, none when they cannot be read."""
@@ -552,6 +613,41 @@ class CaseScreenshotsService:
                 ModuleCaseScreenshots.case_key == case_key,
             )
         ).scalar_one_or_none()
+
+    async def _take_site(
+        self,
+        module_key: str,
+        website_url: str,
+        problem_view: NotificationProblemView | None,
+        folder: ScreenshotFolder,
+    ) -> list[SiteScreenshot]:
+        """
+        The photographs of a case's site, on its page with the problem framed in view when its module builds one.
+
+        Raises:
+            SiteScreenshotError: Neither view of the site could be taken.
+        """
+        return await site_screenshot_service.capture(
+            website_url,
+            folder=folder,
+            framed_page_html=await self._site_page_of(module_key, website_url, problem_view),
+        )
+
+    @staticmethod
+    async def _site_page_of(
+        module_key: str, website_url: str, problem_view: NotificationProblemView | None
+    ) -> str | None:
+        """The page of a case's site with its problem in view, as its module builds it; None when it builds none."""
+        module: ProductModule | None = product_module_registry.get(module_key)
+        if problem_view is None or module is None:
+            return None
+        try:
+            return await module.notification_site_page(website_url, problem_view)
+        except Exception:
+            logger.warning(
+                "[CaseScreenshots] the page of %s with its problem was not built", website_url, exc_info=True
+            )
+            return None
 
     async def _take_problem(
         self,

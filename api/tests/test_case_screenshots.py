@@ -81,13 +81,16 @@ def deleted_files(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     return deleted
 
 
+_FRAMED_PAGE: str = '<div data-problem-frame="Caché aux visiteurs">Liens cachés</div>'
+
+
 @pytest.fixture
 def folders_photographed(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """Captures that always succeed, without Google or the bucket; returns the folder of each capture of a site."""
     folders: list[str] = []
 
     async def capture(
-        _self: SiteScreenshotService, website_url: str, *, folder: ScreenshotFolder
+        _self: SiteScreenshotService, website_url: str, *, folder: ScreenshotFolder, framed_page_html: str | None = None
     ) -> list[SiteScreenshot]:
         folders.append(folder.path)
         return [
@@ -200,7 +203,11 @@ class TestThePhotographsOfACasePage:
         self, service: CaseScreenshotsService, db: Session, owner: User, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         async def refuse(
-            _self: SiteScreenshotService, website_url: str, *, folder: ScreenshotFolder
+            _self: SiteScreenshotService,
+            website_url: str,
+            *,
+            folder: ScreenshotFolder,
+            framed_page_html: str | None = None,
         ) -> list[SiteScreenshot]:
             raise SiteScreenshotError("Le site ne répond pas.")
 
@@ -272,6 +279,126 @@ class TestThePhotographsOfACasePage:
         assert reopened["status"] == reopened_status
         assert len(folders_photographed) == captures
 
+    def test_a_problem_photograph_of_the_previous_version_still_goes_with_an_email(
+        self, service: CaseScreenshotsService, db: Session, owner: User, folders_photographed: list[str]
+    ) -> None:
+        _page(service, db, owner, _PROBLEM)
+        row: ModuleCaseScreenshots = db.query(ModuleCaseScreenshots).one()
+        db.refresh(row)
+        row.entry = {**row.entry, "version": CaseScreenshotsService.PROBLEM_PHOTOGRAPH_SAME_SINCE_VERSION}
+        db.commit()
+
+        photograph: NotificationProblemPhotograph | None = asyncio.run(
+            service.problem_photograph_now(
+                db,
+                user_id=owner.id,
+                module_key=_MODULE_KEY,
+                case_key=_CASE_KEY,
+                website_url=_WEBSITE,
+                problem_view=_PROBLEM,
+                patience=timedelta(seconds=5),
+            )
+        )
+
+        assert photograph is not None and photograph.url.endswith(f"{_CASE_KEY}-problem.webp")
+        assert len(folders_photographed) == 1
+
+    def test_a_new_set_keeps_the_photograph_of_a_problem_that_did_not_change_its_date_and_its_files(
+        self,
+        service: CaseScreenshotsService,
+        db: Session,
+        owner: User,
+        folders_photographed: list[str],
+        deleted_files: list[str],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        problem_pages_photographed: list[str] = []
+        capture_page = SiteScreenshotService.capture_page
+
+        async def counted_capture_page(
+            _self: SiteScreenshotService, page_html: str, *, folder: ScreenshotFolder
+        ) -> SiteScreenshot:
+            problem_pages_photographed.append(page_html)
+            return await capture_page(_self, page_html, folder=folder)
+
+        def kept_photograph() -> NotificationProblemPhotograph | None:
+            db.expire_all()
+            return service.page_problem_photograph(
+                db, user_id=owner.id, module_key=_MODULE_KEY, case_key=_CASE_KEY, problem_view=_PROBLEM
+            )
+
+        async def reopen() -> NotificationProblemPhotograph | None:
+            await service.page_screenshots(
+                db,
+                user_id=owner.id,
+                module_key=_MODULE_KEY,
+                case_key=_CASE_KEY,
+                website_url=_WEBSITE,
+                problem_view=_PROBLEM,
+            )
+            while_taken: NotificationProblemPhotograph | None = kept_photograph()
+            await asyncio.gather(*list(service._background_tasks))  # pyright: ignore[reportPrivateUsage]
+            return while_taken
+
+        monkeypatch.setattr(SiteScreenshotService, "capture_page", counted_capture_page)
+        _page(service, db, owner, _PROBLEM)
+        _age_the_photographs(db, timedelta(days=3))
+        row: ModuleCaseScreenshots = db.query(ModuleCaseScreenshots).one()
+        db.refresh(row)
+        row.entry = {**row.entry, "version": CaseScreenshotsService.PROBLEM_PHOTOGRAPH_SAME_SINCE_VERSION}
+        db.commit()
+        before: NotificationProblemPhotograph | None = kept_photograph()
+
+        while_taken: NotificationProblemPhotograph | None = asyncio.run(reopen())
+
+        assert before is not None and while_taken == before and kept_photograph() == before
+        assert (len(problem_pages_photographed), len(folders_photographed)) == (1, 2)
+        assert len(deleted_files) == 1 and deleted_files[0].endswith(f"/1/{_CASE_KEY}-desktop.webp")
+
+    @pytest.mark.parametrize(
+        ("what_the_module_does", "framed_page"),
+        [
+            pytest.param("builds a page", _FRAMED_PAGE, id="builds a page"),
+            pytest.param("builds none", None, id="builds none"),
+            pytest.param("fails", None, id="fails"),
+        ],
+    )
+    def test_the_site_is_photographed_on_the_page_its_module_built_with_the_problem_framed(
+        self,
+        service: CaseScreenshotsService,
+        db: Session,
+        owner: User,
+        folders_photographed: list[str],
+        monkeypatch: pytest.MonkeyPatch,
+        what_the_module_does: str,
+        framed_page: str | None,
+    ) -> None:
+        framed_pages_photographed: list[str | None] = []
+
+        async def notification_site_page(
+            _self: _FakeModule, website_url: str, problem_view: NotificationProblemView
+        ) -> str | None:
+            if what_the_module_does == "fails":
+                raise RuntimeError("the site's home page could not be read")
+            return _FRAMED_PAGE if what_the_module_does == "builds a page" else None
+
+        async def capture(
+            _self: SiteScreenshotService,
+            website_url: str,
+            *,
+            folder: ScreenshotFolder,
+            framed_page_html: str | None = None,
+        ) -> list[SiteScreenshot]:
+            framed_pages_photographed.append(framed_page_html)
+            return []
+
+        monkeypatch.setattr(_FakeModule, "notification_site_page", notification_site_page)
+        monkeypatch.setattr(SiteScreenshotService, "capture", capture)
+
+        _page(service, db, owner, _PROBLEM)
+
+        assert framed_pages_photographed == [framed_page]
+
     def test_a_problem_that_appeared_is_photographed_but_not_twice_within_the_hour(
         self, service: CaseScreenshotsService, db: Session, owner: User, folders_photographed: list[str]
     ) -> None:
@@ -291,7 +418,11 @@ class TestThePhotographsOfACasePage:
         attempts: list[str] = []
 
         async def refuse(
-            _self: SiteScreenshotService, website_url: str, *, folder: ScreenshotFolder
+            _self: SiteScreenshotService,
+            website_url: str,
+            *,
+            folder: ScreenshotFolder,
+            framed_page_html: str | None = None,
         ) -> list[SiteScreenshot]:
             attempts.append(website_url)
             raise SiteScreenshotError("Le site ne répond pas.")
