@@ -4,7 +4,7 @@
     {
       "key": "ai-assistant",
       "repository": "DevLeadHunter/devleadhunter-module-receptionist",
-      "ref": "v1.0.4",
+      "ref": "v1.0.5",
       "python_distribution": "devleadhunter-receptionist",
       "layers": ["web", "demo-host"]
     },
@@ -18,14 +18,14 @@
     {
       "key": "site-care",
       "repository": "DevLeadHunter/devleadhunter-module-site-care",
-      "ref": "v1.23.0",
+      "ref": "v1.24.0",
       "python_distribution": "devleadhunter-site-care",
       "layers": ["web", "demo-host"]
     },
     {
       "key": "missions",
       "repository": "DevLeadHunter/devleadhunter-module-missions",
-      "ref": "v1.8.0",
+      "ref": "v1.9.0",
       "python_distribution": "devleadhunter-missions",
       "layers": ["web"],
       "private": true
