@@ -13,6 +13,7 @@ body, so the essential info stays visible on iOS without expanding the notificat
 
 import asyncio
 import logging
+import time
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -145,6 +146,9 @@ _SMS_EVENT_NOTIFS: dict[str, tuple[str, str, str]] = {
 
 class NotificationService:
     """Raises business notifications: persist per user, then push best-effort."""
+
+    def __init__(self) -> None:
+        self._last_notified_at_by_error_key: dict[str, float] = {}
 
     async def notify_email_event(
         self,
@@ -705,7 +709,9 @@ class NotificationService:
             tag=tag,
         )
 
-    async def notify_error(self, *, context: str, message: str, tag: str | None = None) -> None:
+    async def notify_error(
+        self, *, context: str, message: str, tag: str | None = None, seconds_between_notifications: int = 0
+    ) -> None:
         """
         Raise a system-error notification for every active admin.
 
@@ -713,16 +719,26 @@ class NotificationService:
             context: Short label of where the error happened (e.g. the request path).
             message: Error detail, truncated in the body.
             tag: Optional tag to collapse repeated occurrences of the same error.
+            seconds_between_notifications: Minimum time between two notifications of the same error (same tag, else
+                same context); 0 notifies every occurrence.
         """
         # One log entry per error (system-wide), independent of how many admins are pinged.
-        activity_log_service.record(
+        await asyncio.to_thread(
+            activity_log_service.record,
             category=CATEGORY_SYSTEM,
             action="server_error",
             status=STATUS_ERROR,
             title=f"Erreur serveur · {context}",
             detail=message,
         )
-        for admin_id in self._active_admin_ids(context):
+        error_key: str = tag or context
+        if self._was_notified_recently(error_key, seconds_between_notifications):
+            return
+        self._last_notified_at_by_error_key[error_key] = time.monotonic()
+        admin_ids: list[int] = await asyncio.to_thread(self._active_admin_ids, context)
+        if not admin_ids:
+            self._last_notified_at_by_error_key.pop(error_key, None)
+        for admin_id in admin_ids:
             await self._dispatch(
                 user_id=admin_id,
                 category="system",
@@ -1030,6 +1046,11 @@ class NotificationService:
             return None
         finally:
             db.close()
+
+    def _was_notified_recently(self, error_key: str, seconds_between_notifications: int) -> bool:
+        """Whether the admins already heard of the same error less than ``seconds_between_notifications`` ago."""
+        last_notified_at: float | None = self._last_notified_at_by_error_key.get(error_key)
+        return last_notified_at is not None and time.monotonic() - last_notified_at < seconds_between_notifications
 
     @staticmethod
     def _active_admin_ids(context: str) -> list[int]:

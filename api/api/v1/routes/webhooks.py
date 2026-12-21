@@ -50,9 +50,18 @@ from services.templates.site_content import (
     overrides_from_published_story,
 )
 from services.validation_service import validation_service
+from services.webhook_delivery_gate import WebhookDeliveryGate
 
 router = APIRouter(prefix="/webhooks", tags=["webhooks"])
 logger = logging.getLogger(__name__)
+
+_RESEND_EVENTS_APPLIED_AT_ONCE: int = 3
+_RESEND_RETRIES_DURATION_SECONDS: int = 28 * 3600
+
+_resend_delivery_gate: WebhookDeliveryGate = WebhookDeliveryGate(
+    deliveries_applied_at_once=_RESEND_EVENTS_APPLIED_AT_ONCE,
+    applied_delivery_memory_seconds=_RESEND_RETRIES_DURATION_SECONDS,
+)
 
 
 # Complete map of all Resend email webhook event types → EmailStatus.
@@ -477,6 +486,24 @@ async def resend_webhook(
             detail="Invalid webhook signature",
         )
 
+    # Nothing to save: this commit frees the database connection while the event waits for its turn.
+    db.commit()
+    async with _resend_delivery_gate.wait_for_turn(svix_id) as should_apply_delivery:
+        if not should_apply_delivery:
+            logger.info("[Webhook] Resend delivery %s was already applied: acknowledged again", svix_id)
+            return
+        await _apply_resend_event(db, payload, data)
+
+
+async def _apply_resend_event(db: Session, payload: dict[str, Any], data: dict[str, Any]) -> None:
+    """
+    Apply a verified Resend event to the email it is about.
+
+    Args:
+        db: Active database session.
+        payload: The full webhook body.
+        data: The ``data`` object of the webhook body.
+    """
     event_type: str = payload.get("type", "")
 
     logger.info("[Webhook] Resend event=%s message_id=%s", event_type, data.get("email_id"))

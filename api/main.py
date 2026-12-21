@@ -36,9 +36,10 @@ def _configure_logging() -> None:
 _configure_logging()
 from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
+from starlette.requests import ClientDisconnect
 
 from api.v1.router import router as api_router
 from core.config import settings
@@ -87,6 +88,25 @@ app.add_middleware(
 
 _background_tasks: set[asyncio.Task] = set()
 
+_SECONDS_BETWEEN_SERVER_ERROR_NOTIFICATIONS: int = 600
+_CLIENT_CLOSED_REQUEST_STATUS: int = 499
+
+
+@app.exception_handler(ClientDisconnect)
+async def client_disconnect_handler(request: Request, exc: ClientDisconnect) -> Response:
+    """
+    Close quietly, without notifying the admins, a request whose caller hung up before it was read.
+
+    Args:
+        request: The request whose caller hung up.
+        exc: The disconnection raised while reading its body.
+
+    Returns:
+        An empty response that no one receives.
+    """
+    logging.getLogger(__name__).warning("Caller hung up before %s %s was read", request.method, request.url.path)
+    return Response(status_code=_CLIENT_CLOSED_REQUEST_STATUS)
+
 
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
@@ -110,7 +130,8 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
         notification_service.notify_error(
             context=request.url.path,
             message=str(exc),
-            tag=f"error:{request.url.path}",
+            tag=f"error:{request.url.path}:{type(exc).__name__}",
+            seconds_between_notifications=_SECONDS_BETWEEN_SERVER_ERROR_NOTIFICATIONS,
         )
     )
     _background_tasks.add(task)
